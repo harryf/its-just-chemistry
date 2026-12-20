@@ -46,3 +46,5 @@ bun scripts/icon.ts
 ```
 
 `src/chem.ts` holds the hormone curves and the personal dials and turns them into one vector of numbers. `src/sim.ts` is the field, with depth. `src/render.ts` (a tunnel shader plus a 2D layer in perspective) and `src/audio.ts` draw and play that vector, so neither knows which chemistry is on. `src/art.ts` draws the doors, the personal shape and the share card.
+
+How the learning run reads a player, with sources and limits, is explained for non experts in `how/index.html` (live under `/how/`).
