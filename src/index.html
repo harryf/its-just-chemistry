@@ -105,6 +105,11 @@
   .pill svg { width: 18px; height: 18px; fill: #fff; }
   .quiet { display: block; margin: 16px auto 0; font-size: 13px; opacity: .65; text-decoration: underline; padding: 8px; }
   #m-note { font-size: 13px; opacity: .6; margin: 18px 0 0; }
+  .tag { position: fixed; left: 0; top: 0; font-size: 12px; letter-spacing: .04em; text-shadow: 0 0 6px #000, 0 0 2px #000; opacity: .9; pointer-events: none; white-space: nowrap; will-change: transform; }
+  #m-recap { text-align: left; margin: 18px 0 0; padding: 12px 16px; border: 1px solid rgba(255,255,255,.35); border-radius: 14px; background: rgba(255,255,255,.06); }
+  #m-recap p { margin: 6px 0; font-size: 15.5px; }
+  #m-watch { background: #fff; color: #000; border-color: #fff; font-weight: 600; margin-right: 6px; }
+  #m-watch svg { fill: #000; }
   #say { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.8); display: grid; place-items: center; padding: 20px; cursor: auto; }
   #say .in { max-width: 360px; }
   #say label { display: block; font-size: 20px; font-weight: 700; margin-bottom: 14px; }
@@ -162,6 +167,8 @@
 <div id="glyph" aria-hidden="true"></div>
 <div id="hint" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="36" rx="4"/><path d="M4 18l-2 6 2 6M44 18l2 6-2 6"/></svg></div>
 <div id="toast" role="status"></div>
+<div class="tag" id="tag-a" hidden>You</div>
+<div class="tag" id="tag-b" hidden></div>
 <div id="turn" hidden role="img" aria-label="Turn the phone upright"><svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="36" rx="4"/><path d="M22 37h4"/></svg></div>
 <div id="marks" hidden aria-label="Finding your chemistry"></div>
 <div id="found" aria-hidden="true"><canvas width="600" height="600"></canvas></div>
@@ -222,6 +229,8 @@
       <p style="font-size:20px;font-weight:700;margin:40px 0 0">Find yours, then see how you two meet.</p>
       <button class="pill" id="m-find"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Find your chemistry</button>
     </div>
+    <div id="m-recap" hidden></div>
+    <button class="pill" id="m-watch"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Watch them meet</button>
     <button class="pill" id="m-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span id="m-play-t"></span></button>
     <div id="m-tips"></div>
     <p id="m-note">A toy, read from a minute of play each. Take what helps.</p>
@@ -273,7 +282,7 @@
     <p>The sliders show what it found and let you change it. The eight sliders are a toy, not a test. They set how the same field is read: how fast the pull builds, how easily it jumps, how wide the view is, how much one light sets off the next, how loud a hazard is, how much colour comes in, how far a slow tide swings it all, and how hard a miss lands. There are no good or bad ends. The shape you get is a picture of your answers, nothing more.</p>
 
 <h3>Other brains</h3>
-    <p>When you share your chemistry you give it a name. The name and the eight dials travel in the link and nowhere else. Whoever opens it keeps your brain in a row on their start screen. They can play it, or let it meet their own: one dial at a time, the two shapes send pulses at each other. Equal strengths meet in the middle and ring; unequal ones collide off centre. The lines of advice under it come from which dials differ and which match. They are plain common sense written for this game, not taken from studies.</p>
+    <p>When you share your chemistry you give it a name. The name and the eight dials travel in the link and nowhere else. Whoever opens it keeps your brain in a row on their start screen. They can play it, or let it meet their own: one dial at a time, the two shapes send pulses at each other. Equal strengths meet in the middle and ring; unequal ones collide off centre. "Watch them meet" puts both in one field for a minute, each on autopilot and steering the way its dials say. They share the lights, the dark shapes and the lure, so one can take what the other wanted. Afterwards a few lines say what happened. Each run comes out differently. The lines of advice come from which dials differ and which match. They are plain common sense written for this game, not taken from studies.</p>
 
     <h3>Limits</h3>
     <p>Hormones shift averages, and people overlap far more than they differ.<sup><a href="#s24">24</a>,<a href="#s25">25</a>,<a href="#s26">26</a></sup> Every brain runs on both sets of hormones: testosterone is turned into oestradiol inside the brain.<sup><a href="#s21">21</a>,<a href="#s22">22</a></sup> The cycle here is the textbook one; many bodies do not follow it.</p>

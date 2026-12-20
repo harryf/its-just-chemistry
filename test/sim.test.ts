@@ -251,3 +251,48 @@ test("a meeting sorts the dials into differences and matches, with the name fill
   expect(JSON.stringify(m)).not.toContain("{n}");
   expect(compare(me, me, "Robin").alike).toBe(1);
 });
+
+// --- Two bodies in one field ---
+import { Duet, DUET } from "../src/duet";
+import { recapLines } from "../src/meet";
+
+function meetIn(a: typeof MID, b: typeof MID, seeds = 12, w = 0.46) {
+  const sum = { al: 0, bl: 0, au: 0, bu: 0, ah: 0, bh: 0, bad: 0 };
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = new Sim(seed, "X", w, a), D = new Duet(s, a, b, seed * 7);
+    for (let i = 0; i < (DUET + 1) * 60; i++) { D.step(1 / 60); s.events.length = 0; }
+    const r = D.recap;
+    if (!D.done || !Number.isFinite(s.p.x + s.p.y + s.guest!.x + s.guest!.y)) sum.bad++;
+    sum.al += r.me.lights; sum.bl += r.them.lights; sum.au += r.me.lures; sum.bu += r.them.lures; sum.ah += r.me.hits; sum.bh += r.them.hits;
+  }
+  return sum;
+}
+const HUNT = { ...MID, drive: 1, wide: 0.1, alarm: 0.1, hop: 0.1 }, CALM = { ...MID, drive: 0.1, wide: 0.8, alarm: 0.8 };
+
+test("two equal chemistries share one field evenly", () => {
+  const r = meetIn(MID, MID);
+  expect(r.bad).toBe(0);
+  expect(r.au + r.bu).toBeGreaterThan(20);
+  expect(Math.abs(r.au - r.bu) / (r.au + r.bu)).toBeLessThan(0.35);
+  expect(Math.abs(r.al - r.bl) / (r.al + r.bl)).toBeLessThan(0.25);
+});
+
+test("in one field the dials decide who gets what, whichever side they sit on", () => {
+  for (const [a, b, flip] of [[HUNT, CALM, 1], [CALM, HUNT, -1]] as const) {
+    const r = meetIn(a, b);
+    expect(r.bad).toBe(0);
+    expect((r.au - r.bu) * flip).toBeGreaterThan(40); // the hunter takes the lures
+    expect((r.bl - r.al) * flip).toBeGreaterThan(0); // the calm one gathers more lights
+    expect((r.ah - r.bh) * flip).toBeGreaterThan(5); // and is hit less
+  }
+});
+
+test("the recap says what happened in plain lines", () => {
+  const lines = recapLines({ secs: 60, beside: 30, escaped: 1, me: { lights: 40, lures: 0, hits: 1 }, them: { lights: 12, lures: 3, hits: 4 } }, "Robin");
+  expect(lines).toEqual([
+    "You stayed side by side 50% of the time.",
+    "4 lures came up. You took none, Robin took 3, 1 got away.",
+    "You gathered 40 lights, Robin 12.",
+    "Dark shapes hit you once and Robin 4 times.",
+  ]);
+});

@@ -270,6 +270,24 @@ export class Renderer {
       g.fillStyle = "rgba(255,255,255,0.9)";
       g.beginPath(); g.arc(p.x * S + Math.cos(a) * (pr + 14 * dpr), p.y * S + Math.sin(a) * (pr + 14 * dpr), 2.2 * dpr, 0, 6.283); g.fill();
     }
+    // The second body: a ring where the first is a disc, so the two can be told apart.
+    const q = sim.guest;
+    if (q) {
+      const qr = (0.011 + 0.02 * q.glow) * S, qb = q.inv > 0 && Math.sin(t * 40) > 0 ? 0.3 : 1;
+      if (q.near > 0) {
+        g.strokeStyle = `rgba(255,255,255,${0.75 * q.near})`; g.lineWidth = (1 + 3 * q.near) * dpr;
+        g.beginPath(); g.moveTo(p.x * S, p.y * S); g.lineTo(q.x * S, q.y * S); g.stroke();
+      }
+      this.glow(q.x * S, q.y * S, qr * 3.6, (c.hue + 150) % 360, 90, 0.4 * qb);
+      g.strokeStyle = `rgba(255,255,255,${0.95 * qb})`; g.lineWidth = 3 * dpr;
+      g.beginPath(); g.arc(q.x * S, q.y * S, qr, 0, 6.283); g.stroke();
+      g.fillStyle = `hsla(${(c.hue + 150) % 360},95%,70%,${0.55 * qb})`;
+      g.beginPath(); g.arc(q.x * S, q.y * S, qr * 0.55, 0, 6.283); g.fill();
+      if (q.urge > 0.04) {
+        g.strokeStyle = `rgba(255,255,255,${0.25 + 0.5 * q.urge})`; g.lineWidth = 2 * dpr;
+        g.beginPath(); g.arc(q.x * S, q.y * S, qr + 7 * dpr, -1.571, -1.571 + 6.283 * q.urge); g.stroke();
+      }
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = "source-over";
     this.drawHud(sim);

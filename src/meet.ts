@@ -87,3 +87,20 @@ export function compare(me: Profile, them: Profile, name: string): Meeting {
   differ.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
   return { alike: 1 - sum / TRAITS.length, differ, match };
 }
+
+// What happened when the two shared one field, in plain lines.
+export function recapLines(r: { secs: number; beside: number; escaped: number; me: { lights: number; lures: number; hits: number }; them: { lights: number; lures: number; hits: number } }, name: string): string[] {
+  const out: string[] = [];
+  const pct = Math.round((100 * r.beside) / Math.max(r.secs, 1e-6));
+  out.push(pct >= 45 ? `You stayed side by side ${pct}% of the time.` : pct >= 15 ? `You were side by side ${pct}% of the time, and each went your own way for the rest.` : `You mostly went separate ways: side by side only ${pct}% of the time.`);
+  const n = r.me.lures + r.them.lures + r.escaped;
+  if (n === 0) out.push("No lure came up between you.");
+  else {
+    const got = (k: number) => (k === 0 ? "none" : String(k));
+    out.push(`${n} ${n === 1 ? "lure" : "lures"} came up. You took ${got(r.me.lures)}, ${name} took ${got(r.them.lures)}${r.escaped ? `, ${r.escaped} got away` : ""}.`);
+  }
+  out.push(`You gathered ${r.me.lights} lights, ${name} ${r.them.lights}.`);
+  if (r.me.hits + r.them.hits === 0) out.push("Neither of you was hit by a dark shape.");
+  else out.push(`Dark shapes hit you ${r.me.hits === 1 ? "once" : r.me.hits + " times"} and ${name} ${r.them.hits === 1 ? "once" : r.them.hits + " times"}.`);
+  return out;
+}

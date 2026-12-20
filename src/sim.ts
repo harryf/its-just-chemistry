@@ -52,6 +52,8 @@ export class Sim {
   chem: Chem;
   private rng: () => number;
   private stingCd = 0;
+  // A second body in the same field, moved from outside (see duet.ts). near: 0..1, how close the two are.
+  guest: { x: number; y: number; glow: number; inv: number; urge: number; near: number } | null = null;
   flow = 0.15; // depth travelled per second, read by the picture
   cycSpeed = 1; // the start screens run the cycle faster to show it
 
@@ -83,9 +85,11 @@ export class Sim {
     const oct = Math.floor(this.rng() * 2.4);
     // A third of the signals head for the neighbourhood of the body.
     const near = this.rng() < 0.35, ra = this.rng() * 6.283, rr = Math.sqrt(this.rng()) * 0.28;
+    // With two bodies in the field, each gets its share of them.
+    const c = this.guest && this.rng() < 0.5 ? this.guest : this.p;
     return {
-      x: near ? clamp(this.p.x + Math.cos(ra) * rr, 0, this.w - 1e-6) : this.rng() * this.w,
-      y: near ? clamp(this.p.y + Math.sin(ra) * rr, 0, 1 - 1e-6) : this.rng(), z, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      x: near ? clamp(c.x + Math.cos(ra) * rr, 0, this.w - 1e-6) : this.rng() * this.w,
+      y: near ? clamp(c.y + Math.sin(ra) * rr, 0, 1 - 1e-6) : this.rng(), z, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
       h: this.rng(), semi: oct * 12 + SCALE[Math.floor(this.rng() * 5)], ph: this.rng() * 6.283, dead: 0,
       vz: this.rng() < 0.12 ? 1.8 + this.rng() * 0.8 : 0.7 + this.rng() * 0.6, // most drift in, a few streak
     };
@@ -208,7 +212,8 @@ export class Sim {
       if (m.z < -0.2) { this.motes[i] = this.newMote(); continue; }
       if (m.z > 0.3 || m.z < -0.05) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
-      if (m.z <= 0.03 && d < reach) { this.gather(i); continue; }
+      // A light two bodies could both reach goes to the nearer one (the second body takes its own in duet.ts).
+      if (m.z <= 0.03 && d < reach && !(this.guest && Math.hypot(this.guest.x - m.x, this.guest.y - m.y) < d)) { this.gather(i); continue; }
       if (m.z > 0 && d < mag) {
         const f = Math.min(1, (1 - m.z / 0.3) * dt * 7);
         m.x += dx * f; m.y += dy * f;
@@ -239,13 +244,13 @@ export class Sim {
     this.pops = this.pops.filter((q) => this.time - q.t0 < 0.7);
   }
 
-  private gather(first: number) {
-    const c = this.chem;
+  // who and c let a second body gather by the same rules, read through its own chemistry.
+  gather(first: number, who: { glow: number } = this.p, c: Chem = this.chem) {
     const take = (i: number, delay: number) => {
       const m = this.motes[i];
       const w = 0.35 + 0.65 * this.seen(m.x, m.y);
       m.dead = 0.2 + this.rng() * 0.8;
-      this.p.glow = Math.min(1, this.p.glow + (delay ? 0.015 : 0.03));
+      who.glow = Math.min(1, who.glow + (delay ? 0.015 : 0.03));
       this.events.push({ t: "mote", x: m.x / this.w, semi: m.semi, delay, w });
       this.pops.push({ x: m.x, y: m.y, z: Math.max(0, m.z), h: m.h, t0: this.time + delay, big: false });
     };
@@ -273,13 +278,18 @@ export class Sim {
     do {
       x = 0.08 + this.rng() * (this.w - 0.16);
       y = 0.08 + this.rng() * 0.84;
-    } while (Math.hypot(x - this.p.x, y - this.p.y) < 0.45 && ++k < 40);
+      // With two bodies it appears as far from one as from the other, so neither gets a head start.
+    } while ((this.guest
+      ? Math.abs(Math.hypot(x - this.p.x, y - this.p.y) - Math.hypot(x - this.guest.x, y - this.guest.y)) > 0.08 || Math.hypot(x - this.p.x, y - this.p.y) < 0.2
+      : Math.hypot(x - this.p.x, y - this.p.y) < 0.45) && ++k < 80);
     this.lure = { x, y, dir: this.rng() * 6.283, age: 0, life, ttl: 12, dash: 0, dashCd: 0 };
     this.events.push({ t: "lure" });
   }
 
   private stepLure(l: Lure, dt: number) {
-    const p = this.p;
+    // With two bodies in the field the lure runs from whichever is nearer.
+    const q = this.guest;
+    const p = q && Math.hypot(l.x - q.x, l.y - q.y) < Math.hypot(l.x - this.p.x, l.y - this.p.y) ? q : this.p;
     l.age += dt;
     l.life += dt;
     // A restless reading: before this one is caught, another lights up somewhere else.
@@ -308,7 +318,7 @@ export class Sim {
     if (l.x < 0.06 || l.x > this.w - 0.06) { l.dir = Math.PI - l.dir; l.x = clamp(l.x, 0.06, this.w - 0.06); }
     if (l.y < 0.06 || l.y > 0.94) { l.dir = -l.dir; l.y = clamp(l.y, 0.06, 0.94); }
 
-    if (d < 0.038) {
+    if (d < 0.038 && p === this.p) {
       // Hit: burst, then a short wide quiet. Each hit raises the gain.
       this.pops.push({ x: l.x, y: l.y, z: 0, h: 0.5, t0: this.time, big: true });
       this.events.push({ t: "capture", x: l.x / this.w });

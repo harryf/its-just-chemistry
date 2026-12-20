@@ -3,7 +3,8 @@ import { Sim } from "./sim";
 import { Sound } from "./audio";
 import { Renderer } from "./render";
 import { door, sigil, card, meet as drawMeet } from "./art";
-import { compare } from "./meet";
+import { compare, recapLines } from "./meet";
+import { Duet } from "./duet";
 import { Learner } from "./learn";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,6 +15,13 @@ const sound = new Sound();
 const bSound = $("b-sound");
 const view = new Renderer($<HTMLCanvasElement>("bg"), cv, hud);
 const q = new URLSearchParams(location.search);
+// ?reset=1 forgets everything this device holds, then drops itself from the address so a reload does not repeat it.
+let wiped = false;
+if (q.has("reset")) {
+  try { for (const k of ["ijc.profile", "ijc.brains", "ijc.name"]) localStorage.removeItem(k); wiped = true; } catch { /* private mode */ }
+  q.delete("reset");
+  try { history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch { /* file pages may refuse */ }
+}
 const KEY = "ijc.profile";
 
 // A link can carry a chemistry: ?x=<eight dials> or ?m=T / ?m=E (older links used # in place of ?).
@@ -47,6 +55,7 @@ let sim = new Sim(7, "E", innerWidth / innerHeight);
 sim.cyc = 0.33;
 let playing = false;
 let learner: Learner | null = null;
+let duet: Duet | null = null;
 const marks = $("marks"), found = $("found"), foundCv = found.querySelector("canvas")!;
 let foundUntil = 0;
 let tx = sim.w / 2, ty = 0.5, moved = false;
@@ -148,11 +157,13 @@ function show(which: "menu" | "quiz" | "play" | "meet") {
   menu.hidden = which !== "menu";
   quiz.hidden = which !== "quiz";
   bInfo.hidden = which !== "menu";
-  bQuit.hidden = hud.hidden = which !== "play";
-  bShare.hidden = which !== "play" || !!learner;
+  bQuit.hidden = which !== "play";
+  hud.hidden = which !== "play" || !!duet;
+  bShare.hidden = which !== "play" || !!learner || !!duet;
+  tagA.hidden = tagB.hidden = which !== "play" || !duet;
   marks.hidden = which !== "play" || !learner;
   if (which !== "play") found.classList.remove("on");
-  bTune.hidden = which !== "play" || sim.mode !== "X" || !!guest;
+  bTune.hidden = which !== "play" || sim.mode !== "X" || !!guest || !!duet;
   notes.hidden = true;
   glyph.classList.remove("on");
   cv.style.pointerEvents = which === "play" ? "auto" : "none";
@@ -163,6 +174,7 @@ function start(mode: Mode, learn = false, as: Brain | null = null) {
   askTilt(); // must run inside the tap
   holdUpright();
   learner = null;
+  duet = null;
   sound.setMuted(!!q.get("mute"));
   sound.start();
   sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight, (as && decode(as.x)) ?? mine ?? MID);
@@ -194,6 +206,7 @@ function learned() {
 
 function toMenu() {
   playing = false;
+  duet = null;
   guest = null;
   learner = null;
   moved = false;
@@ -203,7 +216,7 @@ function toMenu() {
 }
 
 function swap() {
-  if (!playing || learner) return;
+  if (!playing || learner || duet) return;
   const order: Mode[] = mine ? ["T", "E", "X"] : ["T", "E"];
   sim.swap(order[(order.indexOf(sim.mode) + 1) % order.length]);
   lastPhase = null;
@@ -319,6 +332,8 @@ function openMeet(b: Brain) {
   $("m-play-t").textContent = "Play " + b.n + "’s brain";
   const list = $("m-tips");
   list.textContent = "";
+  $("m-recap").hidden = true;
+  $("m-watch").hidden = !mine;
   $("m-need").hidden = !!mine;
   $("m-have").hidden = !mine;
   if (mine) {
@@ -339,6 +354,32 @@ function openMeet(b: Brain) {
   }
   show("meet");
 }
+// Both brains in one field, on autopilot, for a minute.
+const tagA = $("tag-a"), tagB = $("tag-b");
+function watch() {
+  if (!met || !mine) return;
+  holdUpright();
+  sound.setMuted(!!q.get("mute"));
+  sound.start();
+  learner = null; guest = null;
+  sim = new Sim((Date.now() & 0xffff) || 1, "X", innerWidth / innerHeight, mine);
+  duet = new Duet(sim, mine, decode(met.x)!, (Date.now() & 0xffff) || 1);
+  tagB.textContent = met.n;
+  playing = true; lastPhase = null; shown.clear();
+  show("play");
+}
+function watched() {
+  if (!duet || !met) return;
+  const lines = recapLines(duet.recap, met.n), b = met;
+  duet = null;
+  sim.guest = null;
+  openMeet(b);
+  const box = $("m-recap");
+  box.textContent = "";
+  for (const l of lines) { const p = document.createElement("p"); p.textContent = l; box.append(p); }
+  box.hidden = false;
+}
+$("m-watch").onclick = watch;
 $("m-play").onclick = () => { if (met) start("X", false, met); };
 $("m-find").onclick = () => learn();
 $("m-back").onclick = toMenu;
@@ -435,7 +476,13 @@ function advance(dt: number) {
     [...marks.children].forEach((d, i) => d.classList.toggle("on", m[i]));
     if (learner.done) learned();
   }
-  if (notes.hidden && !sideways()) sim.step(dt, tx, ty);
+  if (duet) {
+    if (notes.hidden && !sideways()) duet.step(dt);
+    const g = sim.guest!, H = innerHeight;
+    tagA.style.transform = `translate(${sim.p.x * H}px, ${sim.p.y * H + 22}px) translateX(-50%)`;
+    tagB.style.transform = `translate(${g.x * H}px, ${g.y * H + 22}px) translateX(-50%)`;
+    if (duet.done) watched();
+  } else if (notes.hidden && !sideways()) sim.step(dt, tx, ty);
   sound.home = !menu.hidden || !meetEl.hidden;
   sound.update(sim.chem);
   // Browsers keep a page silent until it is touched: until then a mark on the start screen says so.
@@ -496,7 +543,7 @@ const wake = () => { if (!q.get("mute") && !sound.muted) sound.start(); };
 addEventListener("pointerdown", wake, true);
 addEventListener("keydown", wake, true);
 bShare.onclick = () => void share();
-bQuit.onclick = toMenu;
+bQuit.onclick = () => (duet ? watched() : toMenu());
 bInfo.onclick = () => (notes.hidden = false);
 $("n-close").onclick = () => (notes.hidden = true);
 
@@ -508,11 +555,12 @@ if (q.get("mute")) sound.muted = true;
 else { try { sound.start(); } catch { /* waits for the first touch */ } }
 const m = q.get("mode");
 if (m === "T" || m === "E" || m === "X") start(m);
+if (wiped) tell("Forgotten");
 if (m === "L") learn();
 // A brain that just arrived by link is met at once.
 else if (arrived && !m) openMeet(arrived);
 (window as unknown as Record<string, unknown>).__iw = {
-  openMeet, get others() { return others; }, frame,
+  openMeet, watch, get duet() { return duet; }, get others() { return others; }, frame,
   drawFound() { if (mine) sigil(foundCv.getContext("2d")!, 300, 300, 250, mine, 1); },
   get sim() { return sim; }, get learner() { return learner; }, get mine() { return mine; }, learn, sound, swap, start, openQuiz, Sound, onTilt, card,
   // Test hook: run n frames by hand (a hidden tab gets no animation frames).
