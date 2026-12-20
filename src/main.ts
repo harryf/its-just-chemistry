@@ -26,15 +26,18 @@ const KEY = "ijc.profile";
 
 // A link can carry a chemistry: ?x=<eight dials> or ?m=T / ?m=E (older links used # in place of ?).
 const hash = new URLSearchParams(location.hash.slice(1));
-const shared = decode(q.get("x") ?? hash.get("x") ?? "");
+// Some apps glue the share text onto the end of the link, so only the first eight characters of x are read.
+const shared = decode(((q.get("x") ?? hash.get("x") ?? "").match(/^[0-9a-f]{8}/) ?? [""])[0]);
 // Names come from links, so they are only ever written as text, never as markup.
-const clean = (s: string) => s.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 20);
+// The same glue can land in the name: cut it off there too.
+const clean = (s: string) => s.replace(/[\u0000-\u001f<>]/g, "").replace(/\s*:?\s*This is how my.*$/i, "").trim().slice(0, 20);
 type Brain = { n: string; x: string };
 const OTHERS = "ijc.brains", NAME = "ijc.name";
 let others: Brain[] = [];
 try {
   const raw = JSON.parse(localStorage.getItem(OTHERS) ?? "[]");
-  if (Array.isArray(raw)) others = raw.filter((b) => b && typeof b.n === "string" && decode(String(b.x))).map((b) => ({ n: clean(b.n) || "A friend", x: String(b.x) })).slice(0, 12);
+  if (Array.isArray(raw)) others = raw.filter((b) => b && typeof b.n === "string" && decode(String(b.x))).map((b) => ({ n: clean(b.n) || "A friend", x: String(b.x) }))
+    .filter((b, i, all) => all.findIndex((o) => o.n === b.n) === i).slice(0, 12); // one brain per name
 } catch { /* private mode */ }
 const saveOthers = () => { try { localStorage.setItem(OTHERS, JSON.stringify(others)); } catch { /* private mode */ } };
 // A brain that arrives by link is kept with the other brains. The same name again replaces the old one.
@@ -234,7 +237,7 @@ function share() {
 }
 async function send(name: string) {
   const mode = sim.mode;
-  const url = location.origin + location.pathname + "?" + (mode === "X" ? "x=" + encode(sim.profile) + (name ? "&n=" + encodeURIComponent(name) : "") : "m=" + mode);
+  const url = location.origin + location.pathname + "?" + (mode === "X" ? (name ? "n=" + encodeURIComponent(name) + "&" : "") + "x=" + encode(sim.profile) : "m=" + mode);
   const text = "This is how my brain works";
   try {
     if (navigator.share) { await navigator.share({ title: "It\u2019s Just Chemistry", text, url }); return; }
