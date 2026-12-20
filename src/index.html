@@ -78,10 +78,14 @@
   #marks b { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.28); transition: background .6s, box-shadow .6s, transform .6s; }
   #marks b.on { background: #fff; box-shadow: 0 0 12px #fff; transform: scale(1.35); }
   @media (max-width: 560px) { #marks { left: calc(16px + env(safe-area-inset-left)); transform: none; } }
-  #found { position: fixed; left: 50%; top: 50%; width: min(64vmin, 340px); aspect-ratio: 1; transform: translate(-50%, -50%) scale(.6); opacity: 0;
-    transition: opacity 1s, transform 1.4s; pointer-events: none; }
-  #found.on { opacity: .95; transform: translate(-50%, -50%) scale(1); }
-  #found canvas { width: 100%; height: 100%; display: block; }
+  #found { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: 20px; background: radial-gradient(ellipse at center, rgba(0,0,0,.7), rgba(0,0,0,.25) 75%); opacity: 0; transition: opacity 1s; pointer-events: none; cursor: auto; }
+  #found.on { opacity: 1; pointer-events: auto; }
+  #found canvas { width: min(62vmin, 320px); aspect-ratio: 1; display: block; transform: scale(.6); transition: transform 1.4s; }
+  #found.on canvas { transform: scale(1); }
+  #found p { margin: 6px 0 0; font-size: clamp(22px, 6vw, 30px); font-weight: 800; letter-spacing: -.01em; text-shadow: 0 0 16px #000; }
+  #f-share { background: #fff; color: #000; border-color: #fff; font-weight: 600; font-size: 18px; padding: 14px 28px 14px 22px; box-shadow: 0 0 40px rgba(255,255,255,.45); }
+  #f-share svg { fill: none; stroke: #000; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; width: 20px; height: 20px; }
   #q-learn { margin: 14px auto 0; display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 14px; opacity: .8; text-decoration: underline; }
   #q-learn svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #others { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin: clamp(14px, 3vh, 26px) auto 0; max-width: 520px; }
@@ -171,7 +175,12 @@
 <div class="tag" id="tag-b" hidden></div>
 <div id="turn" hidden role="img" aria-label="Turn the phone upright"><svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="36" rx="4"/><path d="M22 37h4"/></svg></div>
 <div id="marks" hidden aria-label="Finding your chemistry"></div>
-<div id="found" aria-hidden="true"><canvas width="600" height="600"></canvas></div>
+<div id="found">
+  <canvas width="600" height="600" aria-hidden="true"></canvas>
+  <p>This is how your brain works</p>
+  <button class="pill" id="f-share" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share it</button>
+  <button class="quiet" id="f-go" tabindex="-1">Keep playing</button>
+</div>
 
 <button class="round" id="b-share" hidden aria-label="Share this chemistry"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
 <button class="round" id="b-tune" hidden aria-label="Change your settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>

@@ -60,7 +60,7 @@ let playing = false;
 let learner: Learner | null = null;
 let duet: Duet | null = null;
 const marks = $("marks"), found = $("found"), foundCv = found.querySelector("canvas")!;
-let foundUntil = 0;
+const isFound = () => found.classList.contains("on");
 let tx = sim.w / 2, ty = 0.5, moved = false;
 let lastPhase: Phase | null = null;
 const shown = new Map<string, number>();
@@ -178,6 +178,7 @@ function start(mode: Mode, learn = false, as: Brain | null = null) {
   holdUpright();
   learner = null;
   duet = null;
+  found.classList.remove("on");
   sound.setMuted(!!q.get("mute"));
   sound.start();
   sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight, (as && decode(as.x)) ?? mine ?? MID);
@@ -202,10 +203,16 @@ function learned() {
   learner = null;
   marks.hidden = true;
   bShare.hidden = false;
-  foundUntil = performance.now() + 5200;
+  // The shape stays, with the one thing to do next: send it to someone. The field idles behind it.
+  playing = false; moved = false;
   found.classList.add("on");
-  setTimeout(() => found.classList.remove("on"), 4400);
 }
+$("f-share").onclick = () => share();
+$("f-go").onclick = () => {
+  found.classList.remove("on");
+  playing = true;
+  tx = sim.p.x; ty = sim.p.y; tilt.set = false;
+};
 
 function toMenu() {
   playing = false;
@@ -464,7 +471,7 @@ function frame(now: number) {
     }
     drawMeet(meetCv.getContext("2d")!, mine, decode(met.x)!, ASK[n][0], t, t - sceneAt);
   }
-  if (now < foundUntil && mine) {
+  if (isFound() && mine) {
     const g = foundCv.getContext("2d")!;
     g.clearRect(0, 0, 600, 600);
     sigil(g, 300, 300, 250, mine, t);
@@ -537,7 +544,7 @@ addEventListener("keydown", (e) => {
   if (e.target === range || e.target instanceof HTMLInputElement) { if (e.key === "Enter" && e.target === sayName) $("say-go").click(); if (e.key === "Escape") say.hidden = true; return; }
   if (playing) sound.start();
   if (e.key === " ") { e.preventDefault(); swap(); }
-  else if (e.key === "Escape") { if (!notes.hidden) notes.hidden = true; else if (playing || !quiz.hidden || !meetEl.hidden) toMenu(); }
+  else if (e.key === "Escape") { if (!notes.hidden) notes.hidden = true; else if (playing || isFound() || !quiz.hidden || !meetEl.hidden) toMenu(); }
   else if (e.key === "m" || e.key === "M") sound.setMuted(!sound.muted);
 });
 
