@@ -30,7 +30,7 @@ const hash = new URLSearchParams(location.hash.slice(1));
 const shared = decode(((q.get("x") ?? hash.get("x") ?? "").match(/^[0-9a-f]{8}/) ?? [""])[0]);
 // Names come from links, so they are only ever written as text, never as markup.
 // The same glue can land in the name: cut it off there too.
-const clean = (s: string) => s.replace(/[\u0000-\u001f<>]/g, "").replace(/\s*:?\s*This is how my.*$/i, "").trim().slice(0, 20);
+const clean = (s: string) => s.replace(/[\u0000-\u001f<>]/g, "").replace(/\s*:?\s*(This is how|Compare your|Feel this brain).*$/i, "").trim().slice(0, 20);
 type Brain = { n: string; x: string };
 const OTHERS = "ijc.brains", NAME = "ijc.name";
 let others: Brain[] = [];
@@ -245,14 +245,17 @@ function share() {
 async function send(name: string) {
   const mode = sim.mode;
   const url = location.origin + location.pathname + "?" + (mode === "X" ? (name ? "n=" + encodeURIComponent(name) + "&" : "") + "x=" + encode(sim.profile) : "m=" + mode);
-  const text = "This is how my brain works";
+  // An invitation, not a statement: the person who gets it should want to open it.
+  const text = mode !== "X" ? "Feel this brain from the inside:"
+    : guest ? "This is how " + guest.n + "’s brain works. Compare yours with it:"
+    : "This is how my brain works. Compare yours with mine:";
   try {
     if (navigator.share) { await navigator.share({ title: "It\u2019s Just Chemistry", text, url }); return; }
-    await navigator.clipboard.writeText(text + ": " + url);
+    await navigator.clipboard.writeText(text + " " + url);
     tell("Link copied");
   } catch (e) {
     if ((e as Error).name === "AbortError") return;
-    try { await navigator.clipboard.writeText(text + ": " + url); tell("Link copied"); } catch { tell(url); }
+    try { await navigator.clipboard.writeText(text + " " + url); tell("Link copied"); } catch { tell(url); }
   }
 }
 
