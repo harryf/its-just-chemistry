@@ -158,3 +158,80 @@ test("X: a restless reading lights a second lure before the first is caught", ()
   };
   expect(count(1)).toBeGreaterThan(count(0) * 2);
 });
+
+// --- Finding a chemistry from play ---
+import { Learner, RUN } from "../src/learn";
+import { TRAITS } from "../src/chem";
+
+type Bot = (s: Sim, L: Learner, t: number, p: { x: number; y: number }) => void;
+function play(bot: Bot, secs = RUN + 1) {
+  const s = new Sim(11, "X", 1.6);
+  const L = new Learner(s);
+  const p = { x: 0.8, y: 0.5 };
+  let bangs = 0, escapes = 0, captures = 0;
+  for (let i = 0; i < secs * 60; i++) {
+    bot(s, L, i / 60, p);
+    p.x = Math.min(1.6, Math.max(0, p.x)); p.y = Math.min(1, Math.max(0, p.y));
+    L.step(1 / 60, p.x, p.y);
+    s.step(1 / 60, p.x, p.y);
+    for (const e of s.events) { if (e.t === "bang") bangs++; if (e.t === "escape") escapes++; if (e.t === "capture") captures++; }
+    s.events.length = 0;
+  }
+  return { s, L, bangs, escapes, captures };
+}
+const go = (p: { x: number; y: number }, x: number, y: number, v: number) => {
+  const d = Math.hypot(x - p.x, y - p.y);
+  if (d > 1e-4) { p.x += ((x - p.x) / d) * Math.min(d, v / 60); p.y += ((y - p.y) / d) * Math.min(d, v / 60); }
+};
+// Roams the whole field on a slow figure; leaves everything staged alone.
+const drifter: Bot = (_s, _L, t, p) => go(p, 0.8 + 0.7 * Math.cos(t / 3), 0.5 + 0.4 * Math.sin(t / 2), 0.25);
+// Sits near one place, goes hard for every lure, jumps at a bang and stops dead after a miss.
+let bangAt = -9, missed = -9;
+const hunter: Bot = (s, L, t, p) => {
+  if (t < 0.02) { bangAt = -9; missed = -9; }
+  if (s.thorns.some((q) => q.z < 0.08 && q.z > 0.05 && q.vx === 0 && Math.hypot(q.x - p.x, q.y - p.y) < 0.14) && t - bangAt > 3) bangAt = t;
+  if (L.known.has("hop") && !s.lure && t > 62 && missed < 0) missed = t;
+  if (missed > 0) return;
+  if (t - bangAt < 0.6) { p.x += 0.02; p.y -= 0.015; return; }
+  if (s.lure) go(p, s.lure.x, s.lure.y, 1.2);
+  else go(p, 0.8 + 0.05 * Math.cos(t * 2), 0.5 + 0.05 * Math.sin(t * 2), 0.2);
+};
+
+test("a run reads all eight dials and hands the field over to them", () => {
+  const { s, L, bangs, escapes } = play(hunter);
+  expect(L.done).toBe(true);
+  expect(TRAITS.every((k) => L.known.has(k))).toBe(true);
+  expect(bangs).toBe(2);
+  expect(escapes).toBeGreaterThanOrEqual(1); // the last lure cannot be caught
+  expect(encode(s.profile)).toBe(encode(L.est));
+});
+
+test("the same field reads two ways of playing apart", () => {
+  const h = play(hunter).L.est, d = play(drifter).L.est;
+  expect(h.drive).toBeGreaterThan(0.7);
+  expect(d.drive).toBeLessThan(0.45);
+  expect(d.wide).toBeGreaterThan(h.wide + 0.3);
+  expect(h.alarm).toBeGreaterThan(d.alarm + 0.3);
+  expect(h.fall).toBeGreaterThan(d.fall + 0.3);
+});
+
+test("going for the far sparkle reads as a jump; staying for the swarm reads as linked", () => {
+  const jumper: Bot = (s, L, t, p) => {
+    const sp = (L as unknown as { spark: { x: number; y: number } | null }).spark;
+    const sw = (L as unknown as { swarm: { x: number; y: number }[] }).swarm;
+    if (sp && !L.known.has("hop")) go(p, sp.x, sp.y, 1);
+    else if (sw.length && !L.known.has("link")) go(p, sw[0].x, sw[0].y, 1);
+    else if (s.lure) go(p, s.lure.x, s.lure.y, 0.8);
+    else go(p, 0.8 + 0.3 * Math.cos(t), 0.5 + 0.2 * Math.sin(t), 0.3);
+  };
+  const j = play(jumper).L.est, h = play(hunter).L.est;
+  expect(j.hop).toBeGreaterThan(0.8);
+  expect(h.hop).toBeLessThan(0.3);
+  expect(j.link).toBeGreaterThan(h.link + 0.3);
+});
+
+test("with nobody steering the run starts over and keeps the middle", () => {
+  const { L } = play((_s, _L, _t, _p) => {});
+  expect(L.done).toBe(false);
+  expect(L.known.size).toBeLessThan(8);
+});

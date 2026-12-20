@@ -9,13 +9,14 @@ export const persp = (z: number) => 1 / (1 + 3.2 * Math.max(z, -0.24));
 
 export interface Mote { x: number; y: number; z: number; vx: number; vy: number; h: number; semi: number; ph: number; dead: number }
 export interface Thorn { x: number; y: number; z: number; vx: number; vy: number; r: number; rot: number; spin: number }
-export interface Lure { x: number; y: number; dir: number; age: number; life: number; ttl: number; dash: number; dashCd: number }
+export interface Lure { x: number; y: number; dir: number; age: number; life: number; ttl: number; dash: number; dashCd: number; slip?: boolean }
 export interface Pop { x: number; y: number; z: number; h: number; t0: number; big: boolean }
 export type Ev =
   | { t: "mote"; x: number; semi: number; delay: number; w: number }
   | { t: "chain"; n: number }
   | { t: "thorn"; x: number }
   | { t: "sting"; x: number }
+  | { t: "bang"; x: number }
   | { t: "lure" }
   | { t: "capture"; x: number }
   | { t: "escape" };
@@ -104,6 +105,37 @@ export class Sim {
   seen(x: number, y: number) {
     const a = this.attention(x, y), c = this.chem;
     return (c.breadth + (1 - c.breadth) * a) * (1 - c.tunnel * (1 - a));
+  }
+
+  // A tight group of signals arriving together at one place. Returns them so a caller can follow them.
+  cluster(x: number, y: number, n: number, z0: number, z1: number, flash = false): Mote[] {
+    const far = this.motes.map((m, i) => ({ m, i })).filter((q) => q.m.dead <= 0).sort((a, b) => b.m.z - a.m.z).slice(0, n);
+    const h = this.rng();
+    const out = far.map(({ i }, k) => {
+      const a = this.rng() * 6.283, r = Math.sqrt(this.rng()) * 0.07;
+      const m: Mote = { ...this.newMote(), x: clamp(x + Math.cos(a) * r, 0, this.w - 1e-6), y: clamp(y + Math.sin(a) * r, 0, 1 - 1e-6),
+        z: z0 + ((z1 - z0) * k) / Math.max(1, n - 1), vx: 0, vy: 0, h };
+      return (this.motes[i] = m);
+    });
+    if (flash) this.pops.push({ x, y, z: z0, h, t0: this.time, big: true });
+    return out;
+  }
+
+  // A sudden loud thing right beside the body. It does not touch.
+  bang() {
+    const p = this.p, a = this.rng() * 6.283;
+    const t = this.newThorn(0.07);
+    t.x = clamp(p.x + Math.cos(a) * 0.12, 0.05, this.w - 0.05);
+    t.y = clamp(p.y + Math.sin(a) * 0.12, 0.05, 0.95);
+    t.vx = t.vy = 0; t.r = 0.05;
+    this.thorns[Math.floor(this.rng() * this.thorns.length)] = t;
+    this.pops.push({ x: t.x, y: t.y, z: 0, h: 0, t0: this.time, big: true });
+    this.events.push({ t: "bang", x: t.x / this.w });
+  }
+
+  // End the live lure as a miss.
+  miss() {
+    if (this.lure) this.lure.life = this.lure.ttl + 1;
   }
 
   swap(to: Mode = this.mode === "T" ? "E" : "T") {
@@ -245,7 +277,15 @@ export class Sim {
     if (hop > 0.35 && l.age > 7.5 - 6 * hop && l.life < l.ttl) { this.spawnLure(l.life); return; }
     l.dash = Math.max(0, l.dash - dt);
     l.dashCd -= dt;
-    const dx = l.x - p.x, dy = l.y - p.y, d = Math.hypot(dx, dy);
+    let dx = l.x - p.x, dy = l.y - p.y, d = Math.hypot(dx, dy);
+    if (l.slip && d < 0.1) {
+      // It slips away just before it can be touched.
+      const from = { x: l.x, y: l.y };
+      let k = 0;
+      do { l.x = 0.08 + this.rng() * (this.w - 0.16); l.y = 0.08 + this.rng() * 0.84; } while (Math.hypot(l.x - p.x, l.y - p.y) < 0.35 && ++k < 40);
+      this.pops.push({ x: from.x, y: from.y, z: 0, h: 0.5, t0: this.time, big: false });
+      dx = l.x - p.x; dy = l.y - p.y; d = Math.hypot(dx, dy);
+    }
     if (d < 0.3) {
       const away = Math.atan2(dy, dx);
       const diff = Math.atan2(Math.sin(away - l.dir), Math.cos(away - l.dir));

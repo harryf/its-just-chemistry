@@ -3,6 +3,7 @@ import { Sim } from "./sim";
 import { Sound } from "./audio";
 import { Renderer } from "./render";
 import { door, sigil, card } from "./art";
+import { Learner } from "./learn";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>("field"), hud = $<HTMLCanvasElement>("hud");
@@ -25,6 +26,9 @@ let mine: Profile | null = shared ?? stored;
 let sim = new Sim(7, "E", innerWidth / innerHeight);
 sim.cyc = 0.33;
 let playing = false;
+let learner: Learner | null = null;
+const marks = $("marks"), found = $("found"), foundCv = found.querySelector("canvas")!;
+let foundUntil = 0;
 let tx = sim.w / 2, ty = 0.5, moved = false;
 let lastPhase: Phase | null = null;
 const shown = new Map<string, number>();
@@ -44,6 +48,7 @@ const SIGNS: Record<string, string> = {
   chain: `<path d="M11 24h5M21 24h6M32 24h5"/><circle cx="8" cy="24" r="3"/><circle cx="18.5" cy="24" r="3"/><circle cx="29.5" cy="24" r="3"/><circle cx="40" cy="24" r="3"/>`,
   thorn: `<path d="M24 4l4 12 12-4-6 11 10 7-12 3 1 12-9-8-9 8 1-12-12-3 10-7-6-11 12 4z"/>`,
   sting: `<path d="M28 4L12 26h10l-4 18 18-24H25z"/>`,
+  bang: `<path d="M28 4L12 26h10l-4 18 18-24H25z"/>`,
   hop: `<circle cx="10" cy="32" r="3"/><circle cx="38" cy="14" r="3"/><path d="M13 28q10-22 22-11" stroke-dasharray="3 4"/>`,
 };
 function sign(key: string, every = 45) {
@@ -106,15 +111,19 @@ function show(which: "menu" | "quiz" | "play") {
   menu.hidden = which !== "menu";
   quiz.hidden = which !== "quiz";
   bInfo.hidden = which !== "menu";
-  bShare.hidden = bQuit.hidden = hud.hidden = which !== "play";
+  bQuit.hidden = hud.hidden = which !== "play";
+  bShare.hidden = which !== "play" || !!learner;
+  marks.hidden = which !== "play" || !learner;
+  if (which !== "play") found.classList.remove("on");
   bTune.hidden = which !== "play" || sim.mode !== "X";
   notes.hidden = true;
   glyph.classList.remove("on");
   cv.style.pointerEvents = which === "play" ? "auto" : "none";
 }
 
-function start(mode: Mode) {
+function start(mode: Mode, learn = false) {
   askTilt(); // must run inside the tap
+  learner = null;
   sound.setMuted(!!q.get("mute"));
   sound.start();
   sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight, mine ?? MID);
@@ -124,11 +133,29 @@ function start(mode: Mode) {
   lastPhase = null;
   shown.clear();
   tx = sim.w / 2; ty = 0.5; tilt.set = false;
+  if (learn) {
+    learner = new Learner(sim);
+    marks.innerHTML = ASK.map(() => "<b></b>").join("");
+  }
   show("play");
+}
+// Find a chemistry by playing: the run stages its moments, then the field becomes what it found.
+const learn = () => start("X", true);
+function learned() {
+  if (!learner) return;
+  draft = { ...learner.est };
+  keep();
+  learner = null;
+  marks.hidden = true;
+  bShare.hidden = false;
+  foundUntil = performance.now() + 5200;
+  found.classList.add("on");
+  setTimeout(() => found.classList.remove("on"), 4400);
 }
 
 function toMenu() {
   playing = false;
+  learner = null;
   moved = false;
   sim.mode = "E"; sim.cycSpeed = 1;
   refreshDoor();
@@ -136,7 +163,7 @@ function toMenu() {
 }
 
 function swap() {
-  if (!playing) return;
+  if (!playing || learner) return;
   const order: Mode[] = mine ? ["T", "E", "X"] : ["T", "E"];
   sim.swap(order[(order.indexOf(sim.mode) + 1) % order.length]);
   lastPhase = null;
@@ -181,8 +208,10 @@ function keep() {
 function openQuiz() {
   sound.setMuted(!!q.get("mute"));
   sound.start();
-  // Anything not yet answered sits in the middle.
-  draft = { ...(mine ?? MID) };
+  // Anything not yet answered sits in the middle. A run stopped half way hands over what it has so far.
+  draft = { ...(learner ? learner.est : mine ?? MID) };
+  if (learner && learner.known.size) keep();
+  learner = null;
   step = 0;
   playing = false; moved = false;
   sim = new Sim((Date.now() & 0xffff) || 1, "X", innerWidth / innerHeight, draft);
@@ -222,6 +251,7 @@ dots.onclick = (e) => {
   if (b) { step = Number(b.dataset.i); askStep(); }
 };
 bTune.onclick = openQuiz;
+$("q-learn").onclick = learn;
 
 // --- Start screen ------------------------------------------------------------
 const doors = (["T", "E", "X"] as const).map((k) => ({ k, g: $("go-" + k.toLowerCase()).querySelector("canvas")!.getContext("2d")! }));
@@ -235,8 +265,8 @@ function refreshDoor() {
 }
 $("go-t").onclick = () => start("T");
 $("go-e").onclick = () => start("E");
-$("go-x").onclick = () => (mine ? start("X") : openQuiz());
-$("redo").onclick = () => { if (mine === shared) mine = stored; openQuiz(); };
+$("go-x").onclick = () => (mine ? start("X") : learn());
+$("redo").onclick = () => { if (mine === shared) { mine = stored; learn(); } else openQuiz(); };
 // Looking at a door shows its field behind the doors.
 for (const [id, m] of [["go-t", "T"], ["go-e", "E"]] as const) {
   $(id).addEventListener("pointerenter", () => { if (!playing && quiz.hidden) sim.mode = m; });
@@ -256,10 +286,21 @@ function frame(now: number) {
     g.clearRect(0, 0, 600, 600);
     sigil(g, 300, 300, 250, draft, t);
   }
+  if (now < foundUntil && mine) {
+    const g = foundCv.getContext("2d")!;
+    g.clearRect(0, 0, 600, 600);
+    sigil(g, 300, 300, 250, mine, t);
+  }
   requestAnimationFrame(frame);
 }
 
 function advance(dt: number) {
+  if (learner && notes.hidden) {
+    learner.step(dt, tx, ty);
+    const m = learner.marks;
+    [...marks.children].forEach((d, i) => d.classList.toggle("on", m[i]));
+    if (learner.done) learned();
+  }
   if (notes.hidden) sim.step(dt, tx, ty);
   sound.update(sim.chem);
   for (const e of sim.events) {
@@ -270,6 +311,7 @@ function advance(dt: number) {
     if (e.t === "thorn") sign("thorn");
     if (e.t === "chain" && e.n >= 3) sign("chain");
     if (e.t === "sting") sign("sting");
+    if (e.t === "bang") sign("bang", 0);
   }
   sim.events.length = 0;
   if (playing) {
@@ -329,8 +371,10 @@ if (q.get("mute")) sound.muted = true;
 else { try { sound.start(); } catch { /* waits for the first touch */ } }
 const m = q.get("mode");
 if (m === "T" || m === "E" || m === "X") start(m);
+if (m === "L") learn();
 (window as unknown as Record<string, unknown>).__iw = {
-  get sim() { return sim; }, sound, swap, start, openQuiz, Sound, onTilt, card,
+  drawFound() { if (mine) sigil(foundCv.getContext("2d")!, 300, 300, 250, mine, 1); },
+  get sim() { return sim; }, get learner() { return learner; }, get mine() { return mine; }, learn, sound, swap, start, openQuiz, Sound, onTilt, card,
   // Test hook: run n frames by hand (a hidden tab gets no animation frames).
   tick(n: number, x?: number, y?: number) {
     if (x !== undefined) { moved = true; tx = x; ty = y ?? 0.5; }

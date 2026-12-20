@@ -188,6 +188,10 @@ export class Sound {
         this.thump(t, 0.25, 90, 40, 0.25);
         break;
       }
+      case "bang":
+        this.burst(t, 0.5, 0.16, "bandpass", 1400, pan(e.x));
+        this.thump(t, 0.55, 140, 38, 0.3);
+        break;
       case "sting":
         this.burst(t, 0.12 * c.jitter, 0.07, "highpass", 5200, pan(e.x));
         break;
