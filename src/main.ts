@@ -7,16 +7,17 @@ import { door, sigil, card } from "./art";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>("field"), hud = $<HTMLCanvasElement>("hud");
 const menu = $("menu"), quiz = $("quiz"), notes = $("notes"), glyph = $("glyph"), hint = $("hint"), toast = $("toast");
-const bShare = $("b-share"), bQuit = $("b-quit"), bInfo = $("b-info");
+const bShare = $("b-share"), bQuit = $("b-quit"), bInfo = $("b-info"), bTune = $("b-tune");
 const sound = new Sound();
 const view = new Renderer($<HTMLCanvasElement>("bg"), cv, hud);
 const q = new URLSearchParams(location.search);
 const KEY = "ijc.profile";
 
-// A link can carry a chemistry: #x=<eight dials> or #m=T / #m=E.
+// A link can carry a chemistry: ?x=<eight dials> or ?m=T / ?m=E (older links used # in place of ?).
 const hash = new URLSearchParams(location.hash.slice(1));
-const shared = decode(hash.get("x") ?? "");
-const sharedMode = hash.get("m") === "T" || hash.get("m") === "E" ? (hash.get("m") as Mode) : null;
+const shared = decode(q.get("x") ?? hash.get("x") ?? "");
+const lm = q.get("m") ?? hash.get("m");
+const sharedMode = lm === "T" || lm === "E" ? (lm as Mode) : null;
 let stored: Profile | null = null;
 try { stored = decode(localStorage.getItem(KEY) ?? ""); } catch { /* private mode */ }
 let mine: Profile | null = shared ?? stored;
@@ -106,6 +107,7 @@ function show(which: "menu" | "quiz" | "play") {
   quiz.hidden = which !== "quiz";
   bInfo.hidden = which !== "menu";
   bShare.hidden = bQuit.hidden = hud.hidden = which !== "play";
+  bTune.hidden = which !== "play" || sim.mode !== "X";
   notes.hidden = true;
   glyph.classList.remove("on");
   cv.style.pointerEvents = which === "play" ? "auto" : "none";
@@ -129,7 +131,6 @@ function toMenu() {
   playing = false;
   moved = false;
   sim.mode = "E"; sim.cycSpeed = 1;
-  sound.setMuted(true);
   refreshDoor();
   show("menu");
 }
@@ -139,21 +140,16 @@ function swap() {
   const order: Mode[] = mine ? ["T", "E", "X"] : ["T", "E"];
   sim.swap(order[(order.indexOf(sim.mode) + 1) % order.length]);
   lastPhase = null;
+  bTune.hidden = sim.mode !== "X";
 }
 
+// The link is the thing: it carries every dial, so a friend can play this exact reading.
 async function share() {
   const mode = sim.mode;
-  const url = location.origin + location.pathname + "#" + (mode === "X" ? "x=" + encode(sim.profile) : "m=" + mode);
+  const url = location.origin + location.pathname + "?" + (mode === "X" ? "x=" + encode(sim.profile) : "m=" + mode);
   const text = "This is how my brain works";
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   try {
-    if (nav.share) {
-      const blob = await new Promise<Blob | null>((r) => card(mode, mode === "X" ? sim.profile : null, sim.hueT).toBlob(r, "image/png"));
-      const files = blob ? [new File([blob], "my-chemistry.png", { type: "image/png" })] : [];
-      if (files.length && nav.canShare?.({ files })) await nav.share({ title: "It\u2019s Just Chemistry", text, url, files });
-      else await nav.share({ title: "It\u2019s Just Chemistry", text, url });
-      return;
-    }
+    if (navigator.share) { await navigator.share({ title: "It\u2019s Just Chemistry", text, url }); return; }
     await navigator.clipboard.writeText(text + ": " + url);
     tell("Link copied");
   } catch (e) {
@@ -177,14 +173,20 @@ let draft: Profile = { ...MID }, step = 0;
 const range = $<HTMLInputElement>("q-range"), dots = $("q-dots");
 const doneCv = $("q-done").querySelector("canvas")!;
 
+function keep() {
+  mine = { ...draft };
+  stored = mine;
+  try { localStorage.setItem(KEY, encode(mine)); } catch { /* private mode */ }
+}
 function openQuiz() {
   sound.setMuted(!!q.get("mute"));
   sound.start();
+  // Anything not yet answered sits in the middle.
   draft = { ...(mine ?? MID) };
   step = 0;
   playing = false; moved = false;
   sim = new Sim((Date.now() & 0xffff) || 1, "X", innerWidth / innerHeight, draft);
-  dots.innerHTML = ASK.map(() => "<b></b>").join("");
+  dots.innerHTML = ASK.map((a, i) => `<button aria-label="${a[1]}" data-i="${i}"><b></b></button>`).join("");
   show("quiz");
   askStep();
 }
@@ -193,17 +195,13 @@ function askStep() {
   $("q-ask").hidden = done;
   $("q-done").hidden = !done;
   sim.cycSpeed = 1;
-  if (done) {
-    mine = { ...draft };
-    try { localStorage.setItem(KEY, encode(mine)); } catch { /* private mode */ }
-    return;
-  }
+  if (done) { keep(); return; }
   const [k, text, lo, hi] = ASK[step];
   $("q-text").textContent = text;
   $("q-lo").textContent = lo;
   $("q-hi").textContent = hi;
   range.value = String(Math.round(draft[k] * 15));
-  [...dots.children].forEach((d, i) => d.classList.toggle("on", i <= step));
+  [...dots.children].forEach((d, i) => { d.classList.toggle("on", i <= step); d.classList.toggle("here", i === step); });
   // Let the field show what this dial does while it is being moved.
   if (k === "tide" || k === "vivid") sim.cycSpeed = 7;
   if (k === "drive" || k === "hop" || k === "fall") sim.urge = Math.max(sim.urge, 0.75);
@@ -218,6 +216,12 @@ range.oninput = () => {
 $("q-next").onclick = () => { step++; askStep(); };
 $("q-back").onclick = () => { if (step === 0) toMenu(); else { step--; askStep(); } };
 $("q-play").onclick = () => start("X");
+$("q-now").onclick = () => { keep(); start("X"); };
+dots.onclick = (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  if (b) { step = Number(b.dataset.i); askStep(); }
+};
+bTune.onclick = openQuiz;
 
 // --- Start screen ------------------------------------------------------------
 const doors = (["T", "E", "X"] as const).map((k) => ({ k, g: $("go-" + k.toLowerCase()).querySelector("canvas")!.getContext("2d")! }));
@@ -225,7 +229,7 @@ function refreshDoor() {
   $("x-label").textContent = shared && mine === shared ? "Shared with you" : mine ? "Your chemistry" : "Find your chemistry";
   $("go-x").setAttribute("aria-label", mine ? "Play this chemistry" : "Find your chemistry");
   $("redo").hidden = !mine;
-  $("redo").textContent = shared && mine === shared ? "find yours" : "again";
+  $("redo").textContent = shared && mine === shared ? "find yours" : "tune";
   $("go-x").classList.toggle("hot", !!shared && mine === shared);
   if (sharedMode) $("go-" + sharedMode.toLowerCase()).classList.add("hot");
 }
@@ -308,6 +312,10 @@ addEventListener("keydown", (e) => {
   else if (e.key === "m" || e.key === "M") sound.setMuted(!sound.muted);
 });
 
+// Browsers allow sound only after a first touch or key. From then on the start screen sounds too.
+const wake = () => { if (!q.get("mute") && !sound.muted) sound.start(); };
+addEventListener("pointerdown", wake, true);
+addEventListener("keydown", wake, true);
 bShare.onclick = () => void share();
 bQuit.onclick = toMenu;
 bInfo.onclick = () => (notes.hidden = false);
@@ -318,6 +326,7 @@ refreshDoor();
 show("menu");
 let last = performance.now();
 if (q.get("mute")) sound.muted = true;
+else { try { sound.start(); } catch { /* waits for the first touch */ } }
 const m = q.get("mode");
 if (m === "T" || m === "E" || m === "X") start(m);
 (window as unknown as Record<string, unknown>).__iw = {

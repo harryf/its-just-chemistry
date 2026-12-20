@@ -8,7 +8,7 @@ You fly through one field: lights come out of the depth to be gathered, dark sha
 
 - **Testosterone:** a drive builds from nothing. One lure lights up, the tunnel goes dark except for the way ahead and a tether drags you toward it. Hazards look dim until they are close. Each hit turns the gain up; a miss flattens the field.
 - **Oestradiol and progesterone:** one cycle in about two minutes. Sparse and quiet, then threads grow between the lights and the whole field arrives in full colour, then a warm padded haze, then a raw stretch where every hazard looks bigger than it is.
-- **Find your chemistry:** eight sliders set how the same field is read for you. The answers become a shape, and a link you can send: "This is how my brain works".
+- **Find your chemistry:** eight sliders set how the same field is read for you. Play at any point: what you have not answered sits in the middle. In the game the sliders button brings you back to change them. The answers become a shape, and a link (`?x=` plus eight characters) that lets a friend play your reading: "This is how my brain works".
 
 In the game there are two buttons, quit and share, and no captions: small signs show what just happened. Space swaps the chemistry on a keyboard.
 

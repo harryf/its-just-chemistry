@@ -53,6 +53,7 @@
   .round:hover, .round:focus-visible { opacity: 1; border-color: #fff; outline: none; }
   .round svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #b-share { right: calc(64px + env(safe-area-inset-right)); }
+  #b-tune { right: calc(118px + env(safe-area-inset-right)); }
 
   #glyph { position: fixed; left: 50%; bottom: calc(6vh + env(safe-area-inset-bottom)); width: 64px; height: 64px; margin-left: -32px;
     opacity: 0; transform: scale(.7); transition: opacity .6s, transform .6s; pointer-events: none; }
@@ -83,8 +84,13 @@
   .nav button { width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.6); background: rgba(0,0,0,.4); display: grid; place-items: center; }
   .nav button svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   #q-next { background: #fff; } #q-next svg { stroke: #000; }
-  #q-dots { display: flex; gap: 8px; }
-  #q-dots b { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.3); } #q-dots b.on { background: #fff; }
+  #q-dots { display: flex; }
+  #q-dots button { width: 22px; height: 44px; border: 0; border-radius: 0; background: none; }
+  #q-dots b { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.3); display: block; transition: transform .2s; }
+  #q-dots .on b { background: #fff; } #q-dots .here b { transform: scale(1.7); }
+  #q-now { margin-top: 26px; display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px 12px 18px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.7); background: rgba(0,0,0,.45); font-size: 16px; }
+  #q-now svg { width: 18px; height: 18px; fill: #fff; }
   #q-done canvas { width: min(62vw, 300px); aspect-ratio: 1; display: block; margin: 0 auto 26px; }
   .big { display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; box-shadow: 0 0 40px rgba(255,255,255,.6); }
   .big svg { width: 34px; height: 34px; fill: #000; }
@@ -114,6 +120,7 @@
 <div id="toast" role="status"></div>
 
 <button class="round" id="b-share" hidden aria-label="Share this chemistry"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+<button class="round" id="b-tune" hidden aria-label="Change your settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
 <button class="round" id="b-quit" hidden aria-label="Quit and start over"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="round" id="b-info" aria-label="What this is based on"><svg viewBox="0 0 24 24"><path d="M12 11v6"/><circle cx="12" cy="7" r=".6"/></svg></button>
 
@@ -142,6 +149,7 @@
         <div id="q-dots"></div>
         <button id="q-next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
+      <button id="q-now"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Play now</button>
     </div>
     <div id="q-done" hidden>
       <canvas width="600" height="600"></canvas>
