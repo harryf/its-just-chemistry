@@ -144,6 +144,16 @@ export class Sound {
     }
   }
 
+  // Two chemistries over one dial: a fifth when they match, a rub when they do not.
+  meet(agree: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    const t = ctx.currentTime + 0.02;
+    this.tone(t, 330, 0.09, 1.6, -0.5, "sine", this.master);
+    this.tone(t + 0.12, agree ? 495 : 349, 0.09, 1.6, 0.5, "sine", this.master);
+    if (!agree) this.burst(t + 0.12, 0.06, 0.12, "bandpass", 2400, 0);
+  }
+
   private chime(at: number) {
     const ph = PHRASES[this.phrase % PHRASES.length];
     const semi = ph[this.note];

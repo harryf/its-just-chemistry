@@ -2,7 +2,8 @@ import { Mode, Phase, Profile, Trait, MID, TRAITS, phaseOf, encode, decode, clam
 import { Sim } from "./sim";
 import { Sound } from "./audio";
 import { Renderer } from "./render";
-import { door, sigil, card } from "./art";
+import { door, sigil, card, meet as drawMeet } from "./art";
+import { compare } from "./meet";
 import { Learner } from "./learn";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,11 +19,29 @@ const KEY = "ijc.profile";
 // A link can carry a chemistry: ?x=<eight dials> or ?m=T / ?m=E (older links used # in place of ?).
 const hash = new URLSearchParams(location.hash.slice(1));
 const shared = decode(q.get("x") ?? hash.get("x") ?? "");
+// Names come from links, so they are only ever written as text, never as markup.
+const clean = (s: string) => s.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 20);
+type Brain = { n: string; x: string };
+const OTHERS = "ijc.brains", NAME = "ijc.name";
+let others: Brain[] = [];
+try {
+  const raw = JSON.parse(localStorage.getItem(OTHERS) ?? "[]");
+  if (Array.isArray(raw)) others = raw.filter((b) => b && typeof b.n === "string" && decode(String(b.x))).map((b) => ({ n: clean(b.n) || "A friend", x: String(b.x) })).slice(0, 12);
+} catch { /* private mode */ }
+const saveOthers = () => { try { localStorage.setItem(OTHERS, JSON.stringify(others)); } catch { /* private mode */ } };
+// A brain that arrives by link is kept with the other brains. The same name again replaces the old one.
+let arrived: Brain | null = null;
+if (shared) {
+  arrived = { n: clean(q.get("n") ?? hash.get("n") ?? "") || "A friend", x: encode(shared) };
+  others = [arrived, ...others.filter((b) => b.n !== arrived!.n)].slice(0, 12);
+  saveOthers();
+}
+let guest: Brain | null = null; // whose brain is being played, when it is not mine
 const lm = q.get("m") ?? hash.get("m");
 const sharedMode = lm === "T" || lm === "E" ? (lm as Mode) : null;
 let stored: Profile | null = null;
 try { stored = decode(localStorage.getItem(KEY) ?? ""); } catch { /* private mode */ }
-let mine: Profile | null = shared ?? stored;
+let mine: Profile | null = stored;
 
 let sim = new Sim(7, "E", innerWidth / innerHeight);
 sim.cyc = 0.33;
@@ -122,7 +141,10 @@ function holdUpright() {
 }
 
 // --- Screens ---------------------------------------------------------------
-function show(which: "menu" | "quiz" | "play") {
+const meetEl = $("meet"), say = $("say"), sayName = $<HTMLInputElement>("say-name");
+function show(which: "menu" | "quiz" | "play" | "meet") {
+  meetEl.hidden = which !== "meet";
+  say.hidden = true;
   menu.hidden = which !== "menu";
   quiz.hidden = which !== "quiz";
   bInfo.hidden = which !== "menu";
@@ -130,19 +152,20 @@ function show(which: "menu" | "quiz" | "play") {
   bShare.hidden = which !== "play" || !!learner;
   marks.hidden = which !== "play" || !learner;
   if (which !== "play") found.classList.remove("on");
-  bTune.hidden = which !== "play" || sim.mode !== "X";
+  bTune.hidden = which !== "play" || sim.mode !== "X" || !!guest;
   notes.hidden = true;
   glyph.classList.remove("on");
   cv.style.pointerEvents = which === "play" ? "auto" : "none";
 }
 
-function start(mode: Mode, learn = false) {
+function start(mode: Mode, learn = false, as: Brain | null = null) {
+  guest = as;
   askTilt(); // must run inside the tap
   holdUpright();
   learner = null;
   sound.setMuted(!!q.get("mute"));
   sound.start();
-  sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight, mine ?? MID);
+  sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight, (as && decode(as.x)) ?? mine ?? MID);
   if (q.has("cyc")) sim.cyc = Number(q.get("cyc"));
   if (q.has("urge")) sim.urge = Number(q.get("urge"));
   playing = true;
@@ -171,6 +194,7 @@ function learned() {
 
 function toMenu() {
   playing = false;
+  guest = null;
   learner = null;
   moved = false;
   sim.mode = "E"; sim.cycSpeed = 1;
@@ -183,13 +207,21 @@ function swap() {
   const order: Mode[] = mine ? ["T", "E", "X"] : ["T", "E"];
   sim.swap(order[(order.indexOf(sim.mode) + 1) % order.length]);
   lastPhase = null;
-  bTune.hidden = sim.mode !== "X";
+  bTune.hidden = sim.mode !== "X" || !!guest;
 }
 
 // The link is the thing: it carries every dial, so a friend can play this exact reading.
-async function share() {
+function share() {
+  // My own chemistry goes out under a name, so it lands in the other person’s list as mine.
+  if (sim.mode === "X" && !guest) {
+    try { sayName.value = localStorage.getItem(NAME) ?? ""; } catch { /* private mode */ }
+    say.hidden = false;
+    sayName.focus();
+  } else void send(guest?.n ?? "");
+}
+async function send(name: string) {
   const mode = sim.mode;
-  const url = location.origin + location.pathname + "?" + (mode === "X" ? "x=" + encode(sim.profile) : "m=" + mode);
+  const url = location.origin + location.pathname + "?" + (mode === "X" ? "x=" + encode(sim.profile) + (name ? "&n=" + encodeURIComponent(name) : "") : "m=" + mode);
   const text = "This is how my brain works";
   try {
     if (navigator.share) { await navigator.share({ title: "It\u2019s Just Chemistry", text, url }); return; }
@@ -266,23 +298,95 @@ dots.onclick = (e) => {
   if (b) { step = Number(b.dataset.i); askStep(); }
 };
 bTune.onclick = openQuiz;
+$("say-go").onclick = () => {
+  const n = clean(sayName.value);
+  try { localStorage.setItem(NAME, n); } catch { /* private mode */ }
+  say.hidden = true;
+  void send(n);
+};
+$("say-x").onclick = () => (say.hidden = true);
+
+// --- Other brains, and what happens when one meets mine ----------------------
+const TRAIT_SIGN: Record<Trait, string> = { drive: "build", hop: "hop", wide: "peak", link: "chain", alarm: "sting", vivid: "hit", tide: "luteal", fall: "miss" };
+let met: Brain | null = null, scene = -1, sceneAt = 0;
+const meetCv = $<HTMLCanvasElement>("m-cv");
+function openMeet(b: Brain) {
+  met = b; scene = -1;
+  playing = false; moved = false; learner = null;
+  const them = decode(b.x)!;
+  sim.profile = them; sim.mode = "X";
+  $("m-them").textContent = b.n;
+  $("m-play-t").textContent = "Play " + b.n + "’s brain";
+  const list = $("m-tips");
+  list.textContent = "";
+  $("m-need").hidden = !!mine;
+  $("m-have").hidden = !mine;
+  if (mine) {
+    const m = compare(mine, them, b.n);
+    $("m-alike").textContent = Math.round(m.alike * 100) + "% alike";
+    const add = (title: string, rows: { k: Trait; text: string }[]) => {
+      if (!rows.length) return;
+      const h = document.createElement("h3"); h.textContent = title; list.append(h);
+      for (const r of rows) {
+        const li = document.createElement("p");
+        const ic = document.createElement("span"); ic.innerHTML = `<svg viewBox="0 0 48 48">${SIGNS[TRAIT_SIGN[r.k]]}</svg>`;
+        const tx = document.createElement("span"); tx.textContent = r.text;
+        li.append(ic, tx); list.append(li);
+      }
+    };
+    add("Where you differ", m.differ);
+    add("Where you match", m.match);
+  }
+  show("meet");
+}
+$("m-play").onclick = () => { if (met) start("X", false, met); };
+$("m-find").onclick = () => learn();
+$("m-back").onclick = toMenu;
+$("m-drop").onclick = () => {
+  others = others.filter((b) => b !== met);
+  saveOthers();
+  toMenu();
+};
+function drawOthers() {
+  const box = $("others");
+  box.textContent = "";
+  box.hidden = !others.length;
+  for (const b of others) {
+    const btn = document.createElement("button");
+    const c = document.createElement("canvas"); c.width = c.height = 120;
+    sigil(c.getContext("2d")!, 60, 60, 50, decode(b.x)!, 1);
+    const name = document.createElement("i"); name.textContent = b.n;
+    btn.append(c, name);
+    btn.setAttribute("aria-label", "Meet " + b.n);
+    btn.onclick = () => openMeet(b);
+    box.append(btn);
+  }
+}
+
+// Forget everything this device holds: my chemistry, my name and the other brains.
+let sure = -1e9;
+$("n-reset").onclick = () => {
+  const b = $("n-reset");
+  if (performance.now() - sure > 4000) { sure = performance.now(); b.textContent = "Tap again to forget everything"; return; }
+  try { for (const k of [KEY, OTHERS, NAME]) localStorage.removeItem(k); } catch { /* private mode */ }
+  mine = stored = null; others = []; sure = -1e9;
+  b.textContent = "Forgotten. This device holds nothing now.";
+  refreshDoor();
+};
 $("q-learn").onclick = learn;
 
 // --- Start screen ------------------------------------------------------------
 const doors = (["T", "E", "X"] as const).map((k) => ({ k, g: $("go-" + k.toLowerCase()).querySelector("canvas")!.getContext("2d")! }));
 function refreshDoor() {
-  $("x-label").textContent = shared && mine === shared ? "Shared with you" : mine ? "Your chemistry" : "Find your chemistry";
+  $("x-label").textContent = mine ? "Your chemistry" : "Find your chemistry";
+  drawOthers();
   $("go-x").setAttribute("aria-label", mine ? "Play this chemistry" : "Find your chemistry");
-  // Only someone who opened a shared link needs a second way in: to their own.
-  $("redo").hidden = !(shared && mine === shared);
-  $("redo").textContent = stored ? "play yours" : "find yours";
-  $("go-x").classList.toggle("hot", !!shared && mine === shared);
+
   if (sharedMode) $("go-" + sharedMode.toLowerCase()).classList.add("hot");
 }
 $("go-t").onclick = () => start("T");
 $("go-e").onclick = () => start("E");
 $("go-x").onclick = () => (mine ? start("X") : learn());
-$("redo").onclick = () => { mine = stored; if (mine) { refreshDoor(); start("X"); } else learn(); };
 // Looking at a door shows its field behind the doors.
 for (const [id, m] of [["go-t", "T"], ["go-e", "E"]] as const) {
   $(id).addEventListener("pointerenter", () => { if (!playing && quiz.hidden) sim.mode = m; });
@@ -291,7 +395,7 @@ $("go-x").addEventListener("pointerenter", () => { if (!playing && quiz.hidden &
 
 // --- Loop --------------------------------------------------------------------
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (!moved && !playing) { tx = sim.w / 2 + Math.cos(now / 1900) * 0.3; ty = 0.5 + Math.sin(now / 1300) * 0.25; }
   advance(dt);
@@ -301,6 +405,20 @@ function frame(now: number) {
     const g = doneCv.getContext("2d")!;
     g.clearRect(0, 0, 600, 600);
     sigil(g, 300, 300, 250, draft, t);
+  }
+  if (!meetEl.hidden && met && mine) {
+    // One dial at a time, round and round.
+    const n = Math.floor(t / 3.4) % ASK.length;
+    if (n !== scene) {
+      scene = n; sceneAt = t;
+      const k = ASK[n][0], them = decode(met.x)!;
+      const word = (v: number) => (v > 0.6 ? ASK[n][3] : v < 0.4 ? ASK[n][2] : "in between");
+      $("m-ask").textContent = ASK[n][1];
+      $("m-a").textContent = "You: " + word(mine[k]);
+      $("m-b").textContent = met.n + ": " + word(them[k]);
+      sound.meet(Math.abs(mine[k] - them[k]) < 0.2);
+    }
+    drawMeet(meetCv.getContext("2d")!, mine, decode(met.x)!, ASK[n][0], t, t - sceneAt);
   }
   if (now < foundUntil && mine) {
     const g = foundCv.getContext("2d")!;
@@ -318,7 +436,7 @@ function advance(dt: number) {
     if (learner.done) learned();
   }
   if (notes.hidden && !sideways()) sim.step(dt, tx, ty);
-  sound.home = !menu.hidden;
+  sound.home = !menu.hidden || !meetEl.hidden;
   sound.update(sim.chem);
   // Browsers keep a page silent until it is touched: until then a mark on the start screen says so.
   bSound.hidden = menu.hidden || sound.muted || sound.ctx?.state === "running";
@@ -366,10 +484,10 @@ cv.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") touch
 for (const n of ["pointerup", "pointercancel"]) addEventListener(n, (e) => { if ((e as PointerEvent).pointerType === "touch") touching = false; });
 addEventListener("resize", () => { view.resize(); sim.w = innerWidth / innerHeight; });
 addEventListener("keydown", (e) => {
-  if (e.target === range) return;
+  if (e.target === range || e.target instanceof HTMLInputElement) { if (e.key === "Enter" && e.target === sayName) $("say-go").click(); if (e.key === "Escape") say.hidden = true; return; }
   if (playing) sound.start();
   if (e.key === " ") { e.preventDefault(); swap(); }
-  else if (e.key === "Escape") { if (!notes.hidden) notes.hidden = true; else if (playing || !quiz.hidden) toMenu(); }
+  else if (e.key === "Escape") { if (!notes.hidden) notes.hidden = true; else if (playing || !quiz.hidden || !meetEl.hidden) toMenu(); }
   else if (e.key === "m" || e.key === "M") sound.setMuted(!sound.muted);
 });
 
@@ -391,7 +509,10 @@ else { try { sound.start(); } catch { /* waits for the first touch */ } }
 const m = q.get("mode");
 if (m === "T" || m === "E" || m === "X") start(m);
 if (m === "L") learn();
+// A brain that just arrived by link is met at once.
+else if (arrived && !m) openMeet(arrived);
 (window as unknown as Record<string, unknown>).__iw = {
+  openMeet, get others() { return others; }, frame,
   drawFound() { if (mine) sigil(foundCv.getContext("2d")!, 300, 300, 250, mine, 1); },
   get sim() { return sim; }, get learner() { return learner; }, get mine() { return mine; }, learn, sound, swap, start, openQuiz, Sound, onTilt, card,
   // Test hook: run n frames by hand (a hidden tab gets no animation frames).

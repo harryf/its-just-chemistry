@@ -145,3 +145,43 @@ export function card(kind: "T" | "E" | "X", p: Profile | null, hue: number): HTM
   g.fillText("IT\u2019S JUST CHEMISTRY", 540, 1180);
   return cv;
 }
+
+// Two shapes meet over one dial. Pulses leave each side as strong as that side's dial.
+// Equal strengths meet in the middle and bloom; unequal ones collide off centre and shake.
+export function meet(g: G, a: Profile, b: Profile, k: keyof Profile, t: number, since: number) {
+  const W = g.canvas.width, H = g.canvas.height, cy = H / 2, R = H * 0.3;
+  const ax = R + 16, bx = W - R - 16, va = a[k], vb = b[k], gap = Math.abs(va - vb);
+  g.globalCompositeOperation = "source-over";
+  g.clearRect(0, 0, W, H);
+  const shake = gap > 0.2 ? gap * 7 * Math.sin(t * 40) * Math.min(1, since / 0.8) : 0;
+  sigil(g, ax + (va < vb ? shake : 0), cy, R, a, t);
+  sigil(g, bx + (vb < va ? shake : 0), cy, R, b, t + 9);
+  const x0 = ax + R * 0.75, x1 = bx - R * 0.75, span = x1 - x0;
+  const mx = x0 + span * ((0.15 + va) / (0.3 + va + vb)); // the stronger side pushes the meeting point away
+  g.globalCompositeOperation = "lighter";
+  const ha = hueOf(a), hb = hueOf(b);
+  for (let i = 0; i < 5; i++) {
+    const f = (since * 0.55 + i / 5) % 1;
+    for (const [from, v, h] of [[x0, va, ha], [x1, vb, hb]] as const) {
+      const x = from + (mx - from) * f, r = 3 + 9 * v;
+      const gr = g.createRadialGradient(x, cy, 0, x, cy, r * 2.2);
+      gr.addColorStop(0, `hsla(${h},95%,72%,${0.9 * (1 - f * 0.3)})`); gr.addColorStop(1, `hsla(${h},95%,72%,0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(x, cy + Math.sin(f * 9 + i) * 3, r * 2.2, 0, 6.283); g.fill();
+    }
+  }
+  if (gap < 0.2) {
+    for (let i = 0; i < 3; i++) {
+      const f = (since * 0.5 + i / 3) % 1;
+      g.strokeStyle = `rgba(255,255,255,${0.7 * (1 - f)})`; g.lineWidth = 2;
+      g.beginPath(); g.arc(mx, cy, 6 + f * H * 0.3, 0, 6.283); g.stroke();
+    }
+  } else {
+    g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const an = i * 0.7 + Math.floor(t * 14) * 1.3, rr = (i % 2 ? 6 : 14 + 26 * gap);
+      g[i ? "lineTo" : "moveTo"](mx + Math.cos(an) * rr, cy + Math.sin(an) * rr);
+    }
+    g.closePath(); g.stroke();
+  }
+  g.globalCompositeOperation = "source-over";
+}

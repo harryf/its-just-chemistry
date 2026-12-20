@@ -84,6 +84,34 @@
   #found canvas { width: 100%; height: 100%; display: block; }
   #q-learn { margin: 14px auto 0; display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 14px; opacity: .8; text-decoration: underline; }
   #q-learn svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #others { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin: clamp(14px, 3vh, 26px) auto 0; max-width: 520px; }
+  #others button { width: 74px; padding: 4px 2px; }
+  #others canvas { width: 56px; height: 56px; display: block; margin: 0 auto; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.4); background: rgba(0,0,0,.5); }
+  #others i { display: block; font-style: normal; font-size: 12px; margin-top: 5px; opacity: .9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meet { background: rgba(0,0,0,.78); place-items: start center; cursor: auto; }
+  #meet .in { max-width: 560px; padding-top: 44px; }
+  #m-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; opacity: .9; padding: 0 8px; }
+  #m-head b { font-size: 19px; }
+  #m-cv { width: 100%; aspect-ratio: 2; display: block; }
+  #m-ask { font-size: clamp(19px, 5vw, 26px); font-weight: 700; margin: 2px 0 6px; min-height: 1.4em; }
+  #m-words { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; opacity: .9; padding: 0 8px; }
+  #m-words span:last-child { text-align: right; }
+  #m-tips { text-align: left; margin-top: 18px; }
+  #m-tips h3 { font-size: 13px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin: 22px 0 4px; }
+  #m-tips p { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.14); font-size: 15.5px; }
+  #m-tips svg { width: 26px; height: 26px; flex: none; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: .85; margin-top: 1px; }
+  .pill { margin-top: 22px; display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px 12px 18px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.7); background: rgba(0,0,0,.45); font-size: 16px; }
+  .pill svg { width: 18px; height: 18px; fill: #fff; }
+  .quiet { display: block; margin: 16px auto 0; font-size: 13px; opacity: .65; text-decoration: underline; padding: 8px; }
+  #m-note { font-size: 13px; opacity: .6; margin: 18px 0 0; }
+  #say { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.8); display: grid; place-items: center; padding: 20px; cursor: auto; }
+  #say .in { max-width: 360px; }
+  #say label { display: block; font-size: 20px; font-weight: 700; margin-bottom: 14px; }
+  #say-name { width: 100%; font: inherit; font-size: 20px; text-align: center; color: #fff; background: rgba(255,255,255,.08); border: 1.5px solid rgba(255,255,255,.6);
+    border-radius: 999px; padding: 12px 18px; -webkit-user-select: text; user-select: text; }
+  #say-name:focus { outline: none; border-color: #fff; box-shadow: 0 0 22px rgba(255,255,255,.35); }
+  #n-reset { margin: 26px 0 0; padding: 10px 16px; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; font-size: 14px; }
   #quiz { background: radial-gradient(ellipse at center, rgba(0,0,0,.5), rgba(0,0,0,.05) 70%); }
   #quiz .in { max-width: 560px; }
   #q-text { font-size: clamp(26px, 6.5vw, 44px); font-weight: 700; letter-spacing: -.01em; margin: 0 0 30px; text-shadow: 0 0 18px #000; min-height: 2.4em;
@@ -155,6 +183,7 @@
         <button id="redo" hidden>again</button>
       </div>
     </div>
+    <div id="others" hidden aria-label="Other brains"></div>
     <p id="claim">Feel another brain from the inside.<b>Find out how yours works.</b></p>
   </div>
 </div>
@@ -177,6 +206,35 @@
       <canvas width="600" height="600"></canvas>
       <button class="big" id="q-play" aria-label="Play your chemistry"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
     </div>
+  </div>
+</div>
+
+<div id="meet" class="screen" hidden>
+  <button class="round" id="m-back" style="z-index:9" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="in">
+    <div id="m-have">
+      <div id="m-head"><span>You</span><b id="m-alike"></b><span id="m-them"></span></div>
+      <canvas id="m-cv" width="720" height="360"></canvas>
+      <p id="m-ask"></p>
+      <div id="m-words"><span id="m-a"></span><span id="m-b"></span></div>
+    </div>
+    <div id="m-need" hidden>
+      <p style="font-size:20px;font-weight:700;margin:40px 0 0">Find yours, then see how you two meet.</p>
+      <button class="pill" id="m-find"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Find your chemistry</button>
+    </div>
+    <button class="pill" id="m-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span id="m-play-t"></span></button>
+    <div id="m-tips"></div>
+    <p id="m-note">A toy, read from a minute of play each. Take what helps.</p>
+    <button class="quiet" id="m-drop">Remove this brain</button>
+  </div>
+</div>
+
+<div id="say" hidden>
+  <button class="round" id="say-x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="in">
+    <label for="say-name">Whose brain is this?</label>
+    <input id="say-name" maxlength="20" placeholder="Your name" autocomplete="given-name" enterkeyhint="send">
+    <button class="pill" id="say-go"><svg viewBox="0 0 24 24" style="fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button>
   </div>
 </div>
 
@@ -214,9 +272,14 @@
     <p>Find your chemistry reads you from play. In about 70 seconds the field stages eight small moments: a lure, a swarm, two bangs, two shapes flying straight at you, a quiet stretch and a loud one, a new sparkle on the far side, and a lure that cannot be caught. It reads only where you steer: how soon you go for the lure, whether you stay for the swarm, how far you jump and how fast you get out of the way, whether loud wakes you up, whether you leave for the sparkle, how much you move after the miss, how far you roam and how even your pace is. The eight marks at the top fill as each one is read. Then your shape appears and the field becomes it. This is a guess from one minute of steering, not a measurement of a brain, and nothing leaves your device.</p>
     <p>The sliders show what it found and let you change it. The eight sliders are a toy, not a test. They set how the same field is read: how fast the pull builds, how easily it jumps, how wide the view is, how much one light sets off the next, how loud a hazard is, how much colour comes in, how far a slow tide swings it all, and how hard a miss lands. There are no good or bad ends. The shape you get is a picture of your answers, nothing more.</p>
 
+<h3>Other brains</h3>
+    <p>When you share your chemistry you give it a name. The name and the eight dials travel in the link and nowhere else. Whoever opens it keeps your brain in a row on their start screen. They can play it, or let it meet their own: one dial at a time, the two shapes send pulses at each other. Equal strengths meet in the middle and ring; unequal ones collide off centre. The lines of advice under it come from which dials differ and which match. They are plain common sense written for this game, not taken from studies.</p>
+
     <h3>Limits</h3>
     <p>Hormones shift averages, and people overlap far more than they differ.<sup><a href="#s24">24</a>,<a href="#s25">25</a>,<a href="#s26">26</a></sup> Every brain runs on both sets of hormones: testosterone is turned into oestradiol inside the brain.<sup><a href="#s21">21</a>,<a href="#s22">22</a></sup> The cycle here is the textbook one; many bodies do not follow it.</p>
     <p>Much of what is known comes from rats or from small studies of a single dose. The grades above say so where it applies.</p>
+
+<button id="n-reset">Forget everything on this device</button>
 
     <h3>Sources</h3>
     <ol>

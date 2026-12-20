@@ -235,3 +235,19 @@ test("with nobody steering the run starts over and keeps the middle", () => {
   expect(L.done).toBe(false);
   expect(L.known.size).toBeLessThan(8);
 });
+
+// --- Two chemistries meet ---
+import { compare, TIPS } from "../src/meet";
+
+test("a meeting sorts the dials into differences and matches, with the name filled in", () => {
+  const me = { ...MID, drive: 0.1, alarm: 0.9, vivid: 0.8 }, them = { ...MID, drive: 0.95, alarm: 0.2, vivid: 0.85 };
+  const m = compare(me, them, "Robin");
+  expect(m.differ.map((d) => d.k)).toEqual(["drive", "alarm"]);
+  expect(m.differ[0].text).toBe(TIPS.drive.more.replace(/\{n\}/g, "Robin"));
+  expect(m.differ[1].text).toBe(TIPS.alarm.less.replace(/\{n\}/g, "Robin"));
+  expect(m.match.length).toBe(6);
+  expect(m.match.find((x) => x.k === "vivid")!.text).toBe(TIPS.vivid.high);
+  expect(m.alike).toBeCloseTo(1 - (0.85 + 0.7 + 0.05) / 8, 5);
+  expect(JSON.stringify(m)).not.toContain("{n}");
+  expect(compare(me, me, "Robin").alike).toBe(1);
+});
