@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>It&#39;s Just Chemistry</title>
+<meta name="description" content="One field, two chemistries: feel a brain on testosterone, then on oestradiol and progesterone.">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chemistry">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f2f2f2; overflow: hidden; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #field { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: none; }
+  #hud { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 150px; height: 150px; pointer-events: none; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #menu { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; overflow: auto;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.72), rgba(0,0,0,.35)); }
+  #menu .in { max-width: 640px; width: 100%; text-align: center; }
+  h1 { font-size: clamp(30px, 7vw, 60px); letter-spacing: .1em; font-weight: 200; margin: 0 0 6px; line-height: 1.15; }
+  .sub { opacity: .8; margin: 0 0 26px; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .pick button { padding: 22px 14px; border: 1px solid rgba(255,255,255,.55); border-radius: 14px;
+    background: rgba(0,0,0,.45); text-align: center; transition: background .2s, transform .2s; }
+  .pick button:hover, .pick button:focus-visible { background: rgba(255,255,255,.14); transform: translateY(-2px); outline: none; }
+  .pick b { display: block; font-size: 22px; font-weight: 500; letter-spacing: .04em; }
+  .pick span { display: block; font-size: 14px; opacity: .78; margin-top: 6px; }
+  .how { font-size: 14px; opacity: .8; margin: 24px 0 10px; }
+  kbd { border: 1px solid rgba(255,255,255,.5); border-radius: 5px; padding: 0 6px; font: inherit; font-size: 13px; }
+  .link { background: none; border: 0; text-decoration: underline; opacity: .85; font-size: 14px; padding: 8px; }
+  #bar { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); left: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  #bar button { padding: 7px 11px; font-size: 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+    background: rgba(0,0,0,.5); opacity: .75; }
+  #bar button:hover, #bar button:focus-visible { opacity: 1; outline: none; border-color: #fff; }
+  #bar button[aria-pressed="false"] { text-decoration: line-through; opacity: .5; }
+  #caption { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(88vw, 620px);
+    text-align: center; font-size: clamp(16px, 2.4vw, 21px); text-shadow: 0 0 12px #000, 0 0 3px #000;
+    opacity: 0; transition: opacity .7s; pointer-events: none; }
+  #caption.on { opacity: .95; }
+  #notes { position: fixed; inset: 0; background: rgba(0,0,0,.88); overflow: auto; padding: 22px; cursor: auto; }
+  #notes .in { max-width: 760px; margin: 0 auto; }
+  #notes h2 { font-weight: 300; letter-spacing: .06em; margin: 0 0 4px; }
+  #notes h3 { font-weight: 500; margin: 26px 0 6px; }
+  #notes p { opacity: .88; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid rgba(255,255,255,.16); }
+  th { font-weight: 500; opacity: .7; font-size: 13px; }
+  td:last-child { opacity: .8; }
+  th:nth-child(1) { width: 30%; } th:nth-child(2) { width: 45%; }
+  #n-close { position: sticky; top: 0; float: right; padding: 7px 14px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.5); background: #000; }
+  @media (max-width: 520px) {
+    .pick { grid-template-columns: 1fr; }
+    #hud { width: 110px; height: 110px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+<canvas id="hud" hidden></canvas>
+<div id="caption" aria-live="polite"></div>
+
+<div id="bar" hidden>
+  <button id="b-swap" title="Space">Swap chemistry</button>
+  <button id="b-notes" title="N">Notes</button>
+  <button id="b-cap" title="C" aria-pressed="true">Captions</button>
+  <button id="b-snd" title="M" aria-pressed="true">Sound</button>
+  <button id="b-menu" title="Esc">Menu</button>
+</div>
+
+<div id="menu">
+  <div class="in">
+    <h1>IT&#39;S JUST CHEMISTRY</h1>
+    <p class="sub">One field. Two chemistries. Swap glands any time.</p>
+    <div class="pick">
+      <button id="go-t"><b>Testosterone</b><span>a steady level, a daily wave, a drive that builds by itself</span></button>
+      <button id="go-e"><b>Oestradiol + progesterone</b><span>one full cycle in two minutes: four different fields</span></button>
+    </div>
+    <p class="how">Move the pointer or your finger. Gather the lights. Mind the dark shapes.<br>
+      <kbd>Space</kbd> or the Swap button changes the chemistry while the field stays the same. Headphones help a lot.</p>
+    <button class="link" id="m-notes">What is being simulated, and how sure is it?</button>
+  </div>
+</div>
+
+<div id="notes" hidden>
+  <div class="in">
+    <button id="n-close">Close</button>
+    <h2>What you are feeling</h2>
+    <p>The field never changes: the same lights, the same hazards, the same body. Only the chemistry that reads the field changes. Each effect below is tied to something measured. The pictures and sounds are an interpretation, not a measurement.</p>
+
+    <h3>Testosterone</h3>
+    <table>
+      <tr><th>In the game</th><th>What it stands for</th><th>Evidence</th></tr>
+      <tr><td>A slow wave on the dial</td><td>The level is steady from day to day, highest in the morning, lowest in the evening.</td><td>strong</td></tr>
+      <tr><td>The disc that fills, the rising pulse, then the lure</td><td>A drive that builds without a trigger and grabs attention until it is answered.</td><td>strong for the hormone and drive; the picture is mine</td></tr>
+      <tr><td>The edges go dark, one colour, one pitch</td><td>Stronger reward signal in the striatum: the wanted thing gets the light, the rest loses it.</td><td>moderate</td></tr>
+      <tr><td>The tether drags your body</td><td>Approach motivation: moving toward the goal is the default, holding back takes effort.</td><td>moderate</td></tr>
+      <tr><td>Hazards are dim and muffled</td><td>Lower fear response and weaker coupling between amygdala and prefrontal cortex.</td><td>moderate, single dose studies</td></tr>
+      <tr><td>Each hit raises speed and brightness; a miss flattens the field</td><td>The level rises after a win and falls after a loss.</td><td>strong in animals, mixed in humans</td></tr>
+      <tr><td>The short, wide quiet after a hit</td><td>Reward delivered: dopamine drops back and attention opens for a moment.</td><td>interpretation</td></tr>
+    </table>
+
+    <h3>Oestradiol and progesterone</h3>
+    <table>
+      <tr><th>In the game</th><th>What it stands for</th><th>Evidence</th></tr>
+      <tr><td>The dial with two curves</td><td>A cycle of about 28 days. Oestradiol peaks before ovulation, progesterone after it, then both fall.</td><td>strong</td></tr>
+      <tr><td>Threads grow between lights; one touch sets off its neighbours</td><td>Oestradiol grows new synaptic spines in the hippocampus and prefrontal cortex.</td><td>strong in rodents, indirect in humans</td></tr>
+      <tr><td>Full colour, more harmonics, wide stereo, light movement</td><td>Oestradiol raises dopamine and serotonin signalling and sharpens the senses.</td><td>moderate</td></tr>
+      <tr><td>A mild lure near the peak</td><td>Drive rises around ovulation.</td><td>modest</td></tr>
+      <tr><td>Amber, smeared, slower, a heartbeat, a closed filter</td><td>Progesterone is turned into allopregnanolone, which acts on the same receptor as a sedative. Body temperature rises by about 0.3 to 0.5 °C.</td><td>strong</td></tr>
+      <tr><td>The shake, the crackle, hazards that swell and sting on a near miss</td><td>Fast withdrawal of that calming signal. The alarm system is briefly unpadded.</td><td>moderate; varies a lot between people</td></tr>
+      <tr><td>The sparse, quiet field at the start</td><td>Both hormones at their lowest.</td><td>strong for the levels</td></tr>
+    </table>
+
+    <h3>Limits</h3>
+    <p>Hormones shift averages. Two brains on the same chemistry differ more than the two averages do. Every brain runs on both sets of hormones: testosterone is converted to oestradiol inside the brain, and ovaries make testosterone too. The cycle here is the textbook one; many bodies do not follow it, and after the cycle ends the field settles near the low state.</p>
+    <p>The evidence grades are a summary written from memory of the research, not a list of citations. Treat them as a starting point for reading, not as proof.</p>
+  </div>
+</div>
+<script>/*__JS__*/</script>
+</body>
+</html>

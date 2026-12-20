@@ -1,0 +1,10 @@
+{
+  "name": "its-just-chemistry",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "icons": "bun scripts/icon.ts",
+    "test": "bun test"
+  }
+}
