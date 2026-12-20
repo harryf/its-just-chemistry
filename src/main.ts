@@ -10,6 +10,7 @@ const cv = $<HTMLCanvasElement>("field"), hud = $<HTMLCanvasElement>("hud");
 const menu = $("menu"), quiz = $("quiz"), notes = $("notes"), glyph = $("glyph"), hint = $("hint"), toast = $("toast");
 const bShare = $("b-share"), bQuit = $("b-quit"), bInfo = $("b-info"), bTune = $("b-tune");
 const sound = new Sound();
+const bSound = $("b-sound");
 const view = new Renderer($<HTMLCanvasElement>("bg"), cv, hud);
 const q = new URLSearchParams(location.search);
 const KEY = "ijc.profile";
@@ -302,7 +303,10 @@ function advance(dt: number) {
     if (learner.done) learned();
   }
   if (notes.hidden) sim.step(dt, tx, ty);
+  sound.home = !menu.hidden;
   sound.update(sim.chem);
+  // Browsers keep a page silent until it is touched: until then a mark on the start screen says so.
+  bSound.hidden = menu.hidden || sound.muted || sound.ctx?.state === "running";
   for (const e of sim.events) {
     sound.handle(e, sim.chem);
     if (e.t === "lure") sign(sim.lure && sim.lure.life > 0.5 ? "hop" : "lure");

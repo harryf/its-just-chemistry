@@ -52,6 +52,9 @@
     background: rgba(0,0,0,.45); display: grid; place-items: center; opacity: .8; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
   .round:hover, .round:focus-visible { opacity: 1; border-color: #fff; outline: none; }
   .round svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #b-sound { right: auto; left: calc(10px + env(safe-area-inset-left)); animation: beat 1.6s ease-in-out infinite; opacity: 1; border-color: #fff; }
+  #claim { margin: clamp(22px, 5vh, 44px) auto 0; max-width: 30em; font-size: clamp(15px, 3.9vw, 19px); font-weight: 300; opacity: .92; text-shadow: 0 0 14px #000; }
+  #claim b { display: block; margin-top: .15em; font-size: clamp(20px, 5.6vw, 30px); font-weight: 800; letter-spacing: -.01em; }
   #b-share { right: calc(64px + env(safe-area-inset-right)); }
   #b-tune { right: calc(118px + env(safe-area-inset-right)); }
 
@@ -134,6 +137,7 @@
 <button class="round" id="b-share" hidden aria-label="Share this chemistry"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
 <button class="round" id="b-tune" hidden aria-label="Change your settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
 <button class="round" id="b-quit" hidden aria-label="Quit and start over"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<button class="round" id="b-sound" hidden aria-label="Turn the sound on"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l4 6M21 9l-4 6"/></svg></button>
 <button class="round" id="b-info" aria-label="What this is based on"><svg viewBox="0 0 24 24"><path d="M12 11v6"/><circle cx="12" cy="7" r=".6"/></svg></button>
 
 <div id="menu" class="screen">
@@ -147,6 +151,7 @@
         <button id="redo" hidden>again</button>
       </div>
     </div>
+    <p id="claim">Feel another brain from the inside.<b>Find out how yours works.</b></p>
   </div>
 </div>
 

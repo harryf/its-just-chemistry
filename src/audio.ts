@@ -13,6 +13,8 @@ const snap = (v: number) => {
   for (const s of SCALE) if (Math.abs(s - r) < Math.abs(best - r)) best = s;
   return oct * 12 + best;
 };
+// Each phrase climbs and stops on the second or the sixth: a question left open.
+const PHRASES = [[12, 16, 19, 21, 26], [9, 16, 19, 24, 28], [14, 19, 21, 24, 33], [7, 12, 16, 21, 31]];
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 export class Sound {
@@ -28,6 +30,9 @@ export class Sound {
   private nG!: GainNode; private noise!: AudioBuffer;
   private mF!: BiquadFilterNode;
   private nextBeat = 0; private nextDet = 0; private nextUpdate = 0;
+  // The start screen has its own tune over the same bed: rising bell phrases that never land on the home note.
+  home = false;
+  private nextHome = 0; private phrase = 0; private note = 0;
 
   // ext: an OfflineAudioContext, so a test can render the same graph without speakers.
   start(ext?: BaseAudioContext) {
@@ -130,11 +135,27 @@ export class Sound {
     set(this.nG.gain, 0.035 * c.jitter * (0.4 + Math.random()), 0.03);
     set(this.mF.frequency, 900 + 9000 * (1 - c.warmth) ** 2);
 
+    if (this.home && t >= this.nextHome) this.chime(t + 0.06);
+
     if (c.warmth > 0.25 && t >= this.nextBeat) {
       this.nextBeat = t + 1.05;
       this.thump(t + 0.02, 0.16 * c.warmth);
       this.thump(t + 0.3, 0.1 * c.warmth);
     }
+  }
+
+  private chime(at: number) {
+    const ph = PHRASES[this.phrase % PHRASES.length];
+    const semi = ph[this.note];
+    const last = this.note === ph.length - 1;
+    const pan = this.note % 2 ? 0.55 : -0.55;
+    const f = 220 * 2 ** (semi / 12);
+    this.tone(at, f, last ? 0.17 : 0.13, last ? 2.6 : 1.3, pan, "sine", this.master);
+    this.tone(at, f * 2.005, 0.035, last ? 1.6 : 0.7, pan, "sine", this.master);
+    this.tone(at + 0.31, f, 0.045, 1.1, -pan, "sine", this.master); // an answer from the other side
+    if (this.note === 0) this.tone(at, f / 2, 0.07, 3.2, 0, "triangle", this.master);
+    if (last) { this.note = 0; this.phrase++; this.nextHome = at + 2.3; }
+    else { this.note++; this.nextHome = at + (this.note === ph.length - 1 ? 0.62 : 0.4); }
   }
 
   private thump(at: number, gain: number, f0 = 70, f1 = 38, dur = 0.22) {
