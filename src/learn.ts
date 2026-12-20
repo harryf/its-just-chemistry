@@ -21,11 +21,12 @@ export class Learner {
   private px = NaN; private py = NaN;
   private cells = new Set<number>();
   private toward = 0; private chase = 0; private lat = -1; private lureAge = 0;
-  private swarm: Mote[] = []; private got = new Set<Mote>();
-  private spark: { x: number; y: number; d0: number; dmin: number; t0: number } | null = null;
+  private swarm: Mote[] = []; private got = new Set<Mote>(); private hive = { x: 0, y: 0, stay: 0 };
+  private spark: { x: number; y: number; d0: number; dmin: number; t0: number; to: number; away: number } | null = null;
   private bangs: number[] = [];
   private fired = new Set<string>();
   private missAt = -1;
+  private darts: { t0: number; was: number; rt: number }[] = [];
 
   constructor(public sim: Sim) {
     sim.profile = this.probe;
@@ -56,6 +57,8 @@ export class Learner {
     const s = this.sim, t = (this.t += dt);
     if (Number.isNaN(this.px)) { this.px = tx; this.py = ty; }
     const vx = (tx - this.px) / dt, vy = (ty - this.py) / dt, moved = Math.hypot(tx - this.px, ty - this.py);
+    // Directions are taken from where the pointer was, so a pointer that lands right on its target still counts.
+    const ox = this.px, oy = this.py;
     this.px = tx; this.py = ty;
     const b = Math.floor(t / BIN);
     this.bins[b] = (this.bins[b] ?? 0) + moved;
@@ -71,42 +74,60 @@ export class Learner {
 
     // Wanting: how soon and how much of the time the pointer goes for the lure.
     const l = s.lure;
-    if (l && !l.slip) {
-      if (l.age < dt * 1.5) { l.ttl = 9; this.lureAge = 0; }
+    // The second lure cannot be caught until the sparkle has been read, so there is a real choice then.
+    if (l && l.age < dt * 1.5 && t >= 40 && t < 50) { l.slip = true; l.ttl = 9; }
+    // The first lure cannot be caught for five seconds either: a catch by accident would read as a hunt.
+    if (l && l.age < dt * 1.5 && t < 16) { l.slip = true; l.ttl = 10; this.lureAge = 0; }
+    if (l && l.slip && t < 16 && l.age > 5) l.slip = false;
+    if (l && l.slip && t < 40) {
       this.lureAge += dt;
-      if (!this.spark) {
-        const dx = l.x - tx, dy = l.y - ty, d = Math.hypot(dx, dy) + 1e-6;
-        const closing = (vx * dx + vy * dy) / d > 0.05 || d < 0.1;
-        this.chase += dt;
-        if (closing) { this.toward += dt; if (this.lat < 0) this.lat = this.lureAge; }
+      {
+        const dx = l.x - ox, dy = l.y - oy, d = Math.hypot(dx, dy) + 1e-6;
+        // Travel toward the lure against all travel: a chase is near 1, wandering cancels out to 0.
+        const sp = Math.hypot(vx, vy), on = (vx * dx + vy * dy) / d;
+        this.chase += sp * dt;
+        this.toward += on * dt;
+        if (this.lat < 0 && sp > 0.05 && on > 0.7 * sp) this.lat = this.lureAge;
       }
     }
-    if (this.once("drive", 15) || (this.chase > 3 && !l && !this.known.has("drive") && t > 6)) {
-      const f = this.chase > 0.5 ? this.toward / this.chase : 0;
-      // Steering at random closes in half the time, so half is the zero.
-      this.set("drive", (f - 0.5) / 0.4 + (this.lat >= 0 && this.lat < 0.6 ? 0.1 : 0));
+    if (this.once("drive", 15)) {
+      const f = this.chase > 0.15 ? this.toward / this.chase : 0;
+      this.set("drive", f / 0.8 + (f > 0.3 && this.lat >= 0 && this.lat < 0.6 ? 0.1 : 0));
     }
 
     // One light or the whole swarm: a cluster arrives; staying to take it all reads as linked.
     if (this.once("swarm", 16)) {
       const [x, y] = this.spot(tx, ty, 0.3, null);
       this.swarm = s.cluster(x, y, 10, 0.25, 0.6);
+      this.hive = { x, y, stay: 0 };
     }
+    if (this.swarm.length && t < 23 && Math.hypot(tx - this.hive.x, ty - this.hive.y) < 0.12) this.hive.stay += dt;
     for (const m of this.swarm) if (m.dead > 0) this.got.add(m);
-    if (this.once("link", 23)) this.set("link", this.got.size / 7);
+    // Passing through picks a few up by chance; staying is what counts.
+    if (this.once("link", 23)) this.set("link", Math.min(this.got.size / 6, (this.hive.stay - 0.8) / 2.7));
 
     // A sudden bang: how far the pointer jumps against its own usual travel.
     for (const [key, at] of [["bang1", 24], ["bang2", 55]] as const) {
       if (this.once(key, at)) { s.bang(); this.bangs.push(t); }
     }
-    if (this.bangs.length && this.once("alarm" + this.bangs.length, this.bangs[this.bangs.length - 1] + 1)) {
+    // Something flies straight at the body: how long until the pointer is out of its way.
+    for (const [key, at] of [["dart1", 25.5], ["dart2", 56.2]] as const) {
+      if (this.once(key, at)) { s.dart(); this.darts.push({ t0: t, was: this.path(t - 0.5, t) / 0.5, rt: -1 }); }
+    }
+    // A reaction is a change: the pointer suddenly much faster than it was just before.
+    for (const d of this.darts) if (d.rt < 0 && t - d.t0 > 0.1 && t - d.t0 < 1.4 && Math.hypot(vx, vy) > Math.max(0.3, 2.5 * d.was)) d.rt = t - d.t0;
+    const dartDone = this.darts.length > 0 && t > this.darts[this.darts.length - 1].t0 + 1.4;
+    if (this.bangs.length && dartDone && this.once("alarm" + this.darts.length, 0)) {
       const rs = this.bangs.map((tb) => {
         const usual: number[] = [];
         for (let a = tb - 6; a < tb - 0.7; a += 0.75) usual.push(this.path(a, a + 0.75));
         usual.sort((p, q) => p - q);
         return this.path(tb, tb + 1) / ((usual[Math.floor(usual.length / 2)] ?? 0) * (1 / 0.75) + 0.03);
       });
-      this.set("alarm", (rs.reduce((p, q) => p + q, 0) / rs.length - 0.9) / 2.4);
+      const jump = clamp((rs.reduce((p, q) => p + q, 0) / rs.length - 0.9) / 2.4);
+      // Out of the way within 0.4 s is the top of the dial; not at all is the bottom.
+      const quick = this.darts.reduce((p, d) => p + (d.rt < 0 ? 0 : clamp((1.2 - d.rt) / 0.8)), 0) / this.darts.length;
+      this.set("alarm", 0.65 * jump + 0.35 * quick);
     }
 
     // Soft, then loud: does the pointer come alive or pull back when everything is turned up?
@@ -117,15 +138,32 @@ export class Learner {
     if (this.once("spark", 44.5)) {
       const [x, y] = this.spot(tx, ty, 0.36, l);
       s.cluster(x, y, 9, 0.12, 0.34, true);
-      this.spark = { x, y, d0: Math.hypot(x - tx, y - ty), dmin: 9, t0: t };
+      this.spark = { x, y, d0: Math.hypot(x - tx, y - ty), dmin: Math.hypot(x - tx, y - ty), t0: t, to: 0, away: 0 };
     }
-    if (this.spark && t < this.spark.t0 + 4) this.spark.dmin = Math.min(this.spark.dmin, Math.hypot(this.spark.x - tx, this.spark.y - ty));
-    if (this.spark && this.once("hop", this.spark.t0 + 4)) // A chase drifts nearer by chance, so only most of the way there counts.
-      this.set("hop", ((this.spark.d0 - this.spark.dmin) / this.spark.d0 - 0.45) / 0.45);
+    if (this.spark && t < this.spark.t0 + 4) {
+      const k = this.spark, sx = k.x - ox, sy = k.y - oy, sd = Math.hypot(sx, sy) + 1e-6;
+      k.dmin = Math.min(k.dmin, sd);
+      if (l) {
+        // Which of the two is the pointer heading for? Counted only while they lie in different directions.
+        const lx = l.x - ox, ly = l.y - oy, ld = Math.hypot(lx, ly) + 1e-6;
+        const vs = (vx * sx + vy * sy) / sd, vl = (vx * lx + vy * ly) / ld;
+        if ((sx * lx + sy * ly) / (sd * ld) < 0.5) {
+          k.to += (vs - vl) * dt;
+          k.away += Math.hypot(vx, vy) * dt;
+        }
+      }
+    }
+    if (this.spark && this.once("hop", this.spark.t0 + 4)) {
+      const k = this.spark;
+      if (l && t < 59) l.slip = false;
+      // With no lure to compete, only getting most of the way to the sparkle counts.
+      // Net travel toward the sparkle and away from the lure, against all travel. Wandering sits low, a chase at the bottom.
+      this.set("hop", k.away > 0.1 ? 0.2 + (0.9 * k.to) / k.away : ((k.d0 - k.dmin) / k.d0 - 0.45) / 0.45);
+    }
 
     // A lure that cannot be caught, then the miss: how much of the usual travel is left afterwards.
     if (t >= 59 && l && l.age < dt * 1.5 && this.missAt < 0) l.slip = true;
-    if (l && l.slip && l.age > 4.5 && this.missAt < 0) { s.miss(); this.missAt = t; }
+    if (t >= 59 && l && l.slip && l.age > 4.5 && this.missAt < 0) { s.miss(); this.missAt = t; }
     if (this.missAt > 0 && this.once("fall", this.missAt + 4.5)) {
       let free = 0, len = 0;
       for (const [a, z] of FREE) { free += this.path(a, z); len += z - a; }
@@ -134,9 +172,9 @@ export class Learner {
 
     if (this.once("wide", 41)) this.set("wide", (this.cells.size - 4) / 14);
     // Steady or in swings: how unequal the travel is from one four-second stretch to the next.
-    if (this.once("tide", 57)) {
+    if (this.once("tide", 41)) {
       const w: number[] = [];
-      for (let a = 0; a < 56; a += 4) w.push(this.path(a, a + 4));
+      for (const a of [0, 16, 20, 27, 31, 35]) w.push(this.path(a, a + 4));
       const mean = w.reduce((p, q) => p + q, 0) / w.length;
       const sd = Math.sqrt(w.reduce((p, q) => p + (q - mean) ** 2, 0) / w.length);
       this.set("tide", (sd / (mean + 1e-6) - 0.3) / 0.7);
@@ -155,17 +193,18 @@ export class Learner {
     Object.assign(this, new Learner(s));
   }
 
-  // A place in the field about r away from the pointer, on the far side from the lure when there is one.
+  // A place in the field about r away from the pointer: as far from the lure as the field allows,
+  // and never closer than it has to be in a narrow (upright) field.
   private spot(tx: number, ty: number, r: number, l: { x: number; y: number } | null): [number, number] {
     const s = this.sim;
-    let a = l ? Math.atan2(ty - l.y, tx - l.x) : tx < s.w / 2 ? 0 : Math.PI;
-    let x = tx + Math.cos(a) * r, y = ty + Math.sin(a) * r;
-    if (x < 0.1 || x > s.w - 0.1 || y < 0.1 || y > 0.9) {
-      // No room that way: go toward the middle of the field.
-      a = Math.atan2(0.5 - ty, s.w / 2 - tx);
-      x = tx + Math.cos(a) * r; y = ty + Math.sin(a) * r;
+    let best: [number, number] = [s.w / 2, 0.5], score = -1;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * 6.283;
+      const x = clamp(tx + Math.cos(a) * r, 0.08, s.w - 0.08), y = clamp(ty + Math.sin(a) * r, 0.1, 0.9);
+      const sc = Math.min(Math.hypot(x - tx, y - ty), r) + (l ? 0.5 * Math.min(Math.hypot(x - l.x, y - l.y), 0.5) : 0);
+      if (sc > score + 1e-9) { score = sc; best = [x, y]; }
     }
-    return [clamp(x, 0.1, s.w - 0.1), clamp(y, 0.1, 0.9)];
+    return best;
   }
 
   // How far along, for the eight marks on screen.

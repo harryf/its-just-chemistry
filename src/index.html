@@ -71,6 +71,9 @@
   #hint svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   @keyframes sway { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
 
+  #turn { position: fixed; inset: 0; z-index: 20; background: #000; display: grid; place-items: center; }
+  #turn svg { width: 96px; height: 96px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: upright 2.4s ease-in-out infinite; }
+  @keyframes upright { 0%, 25% { transform: rotate(90deg); } 60%, 100% { transform: rotate(0); } }
   #marks { position: fixed; left: 50%; transform: translateX(-50%); top: calc(26px + env(safe-area-inset-top)); display: flex; gap: 9px; pointer-events: none; }
   #marks b { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.28); transition: background .6s, box-shadow .6s, transform .6s; }
   #marks b.on { background: #fff; box-shadow: 0 0 12px #fff; transform: scale(1.35); }
@@ -131,6 +134,7 @@
 <div id="glyph" aria-hidden="true"></div>
 <div id="hint" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="36" rx="4"/><path d="M4 18l-2 6 2 6M44 18l2 6-2 6"/></svg></div>
 <div id="toast" role="status"></div>
+<div id="turn" hidden role="img" aria-label="Turn the phone upright"><svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="36" rx="4"/><path d="M22 37h4"/></svg></div>
 <div id="marks" hidden aria-label="Finding your chemistry"></div>
 <div id="found" aria-hidden="true"><canvas width="600" height="600"></canvas></div>
 
@@ -207,7 +211,7 @@
     </table>
 
     <h3>Your own chemistry</h3>
-    <p>Find your chemistry reads you from play. In about 70 seconds the field stages eight small moments: a lure, a swarm, two bangs, a quiet stretch and a loud one, a new sparkle on the far side, and a lure that cannot be caught. It reads only where you steer: how soon you go for the lure, whether you stay for the swarm, how far you jump, whether loud wakes you up, whether you leave for the sparkle, how much you move after the miss, how far you roam and how even your pace is. The eight marks at the top fill as each one is read. Then your shape appears and the field becomes it. This is a guess from one minute of steering, not a measurement of a brain, and nothing leaves your device.</p>
+    <p>Find your chemistry reads you from play. In about 70 seconds the field stages eight small moments: a lure, a swarm, two bangs, two shapes flying straight at you, a quiet stretch and a loud one, a new sparkle on the far side, and a lure that cannot be caught. It reads only where you steer: how soon you go for the lure, whether you stay for the swarm, how far you jump and how fast you get out of the way, whether loud wakes you up, whether you leave for the sparkle, how much you move after the miss, how far you roam and how even your pace is. The eight marks at the top fill as each one is read. Then your shape appears and the field becomes it. This is a guess from one minute of steering, not a measurement of a brain, and nothing leaves your device.</p>
     <p>The sliders show what it found and let you change it. The eight sliders are a toy, not a test. They set how the same field is read: how fast the pull builds, how easily it jumps, how wide the view is, how much one light sets off the next, how loud a hazard is, how much colour comes in, how far a slow tide swings it all, and how hard a miss lands. There are no good or bad ends. The shape you get is a picture of your answers, nothing more.</p>
 
     <h3>Limits</h3>

@@ -107,6 +107,20 @@ function askTilt() {
   } else addEventListener("deviceorientation", onTilt);
 }
 
+// The game is made for an upright phone. Where the system allows, the screen is held upright;
+// where it does not, a sign asks for the turn and the field waits.
+const turn = $("turn");
+const sideways = () => !turn.hidden;
+function checkTurn() {
+  turn.hidden = !(matchMedia("(pointer: coarse)").matches && innerWidth > innerHeight && innerHeight < 560);
+}
+addEventListener("resize", checkTurn);
+checkTurn();
+function holdUpright() {
+  const o = screen.orientation as unknown as { lock?: (o: string) => Promise<void> };
+  try { o?.lock?.("portrait").catch(() => {}); } catch { /* not allowed here */ }
+}
+
 // --- Screens ---------------------------------------------------------------
 function show(which: "menu" | "quiz" | "play") {
   menu.hidden = which !== "menu";
@@ -124,6 +138,7 @@ function show(which: "menu" | "quiz" | "play") {
 
 function start(mode: Mode, learn = false) {
   askTilt(); // must run inside the tap
+  holdUpright();
   learner = null;
   sound.setMuted(!!q.get("mute"));
   sound.start();
@@ -211,7 +226,6 @@ function openQuiz() {
   sound.start();
   // Anything not yet answered sits in the middle. A run stopped half way hands over what it has so far.
   draft = { ...(learner ? learner.est : mine ?? MID) };
-  if (learner && learner.known.size) keep();
   learner = null;
   step = 0;
   playing = false; moved = false;
@@ -259,15 +273,16 @@ const doors = (["T", "E", "X"] as const).map((k) => ({ k, g: $("go-" + k.toLower
 function refreshDoor() {
   $("x-label").textContent = shared && mine === shared ? "Shared with you" : mine ? "Your chemistry" : "Find your chemistry";
   $("go-x").setAttribute("aria-label", mine ? "Play this chemistry" : "Find your chemistry");
-  $("redo").hidden = !mine;
-  $("redo").textContent = shared && mine === shared ? "find yours" : "tune";
+  // Only someone who opened a shared link needs a second way in: to their own.
+  $("redo").hidden = !(shared && mine === shared);
+  $("redo").textContent = stored ? "play yours" : "find yours";
   $("go-x").classList.toggle("hot", !!shared && mine === shared);
   if (sharedMode) $("go-" + sharedMode.toLowerCase()).classList.add("hot");
 }
 $("go-t").onclick = () => start("T");
 $("go-e").onclick = () => start("E");
 $("go-x").onclick = () => (mine ? start("X") : learn());
-$("redo").onclick = () => { if (mine === shared) { mine = stored; learn(); } else openQuiz(); };
+$("redo").onclick = () => { mine = stored; if (mine) { refreshDoor(); start("X"); } else learn(); };
 // Looking at a door shows its field behind the doors.
 for (const [id, m] of [["go-t", "T"], ["go-e", "E"]] as const) {
   $(id).addEventListener("pointerenter", () => { if (!playing && quiz.hidden) sim.mode = m; });
@@ -296,13 +311,13 @@ function frame(now: number) {
 }
 
 function advance(dt: number) {
-  if (learner && notes.hidden) {
+  if (learner && notes.hidden && !sideways()) {
     learner.step(dt, tx, ty);
     const m = learner.marks;
     [...marks.children].forEach((d, i) => d.classList.toggle("on", m[i]));
     if (learner.done) learned();
   }
-  if (notes.hidden) sim.step(dt, tx, ty);
+  if (notes.hidden && !sideways()) sim.step(dt, tx, ty);
   sound.home = !menu.hidden;
   sound.update(sim.chem);
   // Browsers keep a page silent until it is touched: until then a mark on the start screen says so.

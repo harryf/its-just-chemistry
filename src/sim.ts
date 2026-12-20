@@ -7,8 +7,8 @@ import { Chem, Mode, Inner, Profile, MID, chemFor, blend, clamp, E_CYCLE } from 
 // Size on screen of something at depth z. 1 at the body plane.
 export const persp = (z: number) => 1 / (1 + 3.2 * Math.max(z, -0.24));
 
-export interface Mote { x: number; y: number; z: number; vx: number; vy: number; h: number; semi: number; ph: number; dead: number }
-export interface Thorn { x: number; y: number; z: number; vx: number; vy: number; r: number; rot: number; spin: number }
+export interface Mote { x: number; y: number; z: number; vx: number; vy: number; h: number; semi: number; ph: number; dead: number; vz: number }
+export interface Thorn { x: number; y: number; z: number; vx: number; vy: number; r: number; rot: number; spin: number; vz: number }
 export interface Lure { x: number; y: number; dir: number; age: number; life: number; ttl: number; dash: number; dashCd: number; slip?: boolean }
 export interface Pop { x: number; y: number; z: number; h: number; t0: number; big: boolean }
 export type Ev =
@@ -74,7 +74,8 @@ export class Sim {
     const aimed = this.rng() < 0.5;
     const x = aimed ? clamp(this.p.x + (this.rng() - 0.5) * 0.1, 0.05, this.w - 0.05) : this.rng() * this.w;
     const y = aimed ? clamp(this.p.y + (this.rng() - 0.5) * 0.1, 0.05, 0.95) : this.rng();
-    return { x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 0.045 + this.rng() * 0.035, rot: this.rng() * 6, spin: (this.rng() - 0.5) * 1.2 };
+    return { x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 0.045 + this.rng() * 0.035, rot: this.rng() * 6, spin: (this.rng() - 0.5) * 1.2,
+      vz: this.rng() < 0.2 ? 2 + this.rng() : 0.7 + this.rng() * 0.6 }; // one in five comes in fast
   }
 
   private newMote(z = 1): Mote {
@@ -86,6 +87,7 @@ export class Sim {
       x: near ? clamp(this.p.x + Math.cos(ra) * rr, 0, this.w - 1e-6) : this.rng() * this.w,
       y: near ? clamp(this.p.y + Math.sin(ra) * rr, 0, 1 - 1e-6) : this.rng(), z, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
       h: this.rng(), semi: oct * 12 + SCALE[Math.floor(this.rng() * 5)], ph: this.rng() * 6.283, dead: 0,
+      vz: this.rng() < 0.12 ? 1.8 + this.rng() * 0.8 : 0.7 + this.rng() * 0.6, // most drift in, a few streak
     };
   }
 
@@ -114,7 +116,7 @@ export class Sim {
     const out = far.map(({ i }, k) => {
       const a = this.rng() * 6.283, r = Math.sqrt(this.rng()) * 0.07;
       const m: Mote = { ...this.newMote(), x: clamp(x + Math.cos(a) * r, 0, this.w - 1e-6), y: clamp(y + Math.sin(a) * r, 0, 1 - 1e-6),
-        z: z0 + ((z1 - z0) * k) / Math.max(1, n - 1), vx: 0, vy: 0, h };
+        z: z0 + ((z1 - z0) * k) / Math.max(1, n - 1), vx: 0, vy: 0, h, vz: 1 };
       return (this.motes[i] = m);
     });
     if (flash) this.pops.push({ x, y, z: z0, h, t0: this.time, big: true });
@@ -127,10 +129,18 @@ export class Sim {
     const t = this.newThorn(0.07);
     t.x = clamp(p.x + Math.cos(a) * 0.12, 0.05, this.w - 0.05);
     t.y = clamp(p.y + Math.sin(a) * 0.12, 0.05, 0.95);
-    t.vx = t.vy = 0; t.r = 0.05;
+    t.vx = t.vy = 0; t.r = 0.05; t.vz = 1;
     this.thorns[Math.floor(this.rng() * this.thorns.length)] = t;
     this.pops.push({ x: t.x, y: t.y, z: 0, h: 0, t0: this.time, big: true });
     this.events.push({ t: "bang", x: t.x / this.w });
+  }
+
+  // A hazard flying straight at the body, here in about a second. It hits unless the body gets out of the way.
+  dart() {
+    const t = this.newThorn(0.55);
+    t.x = this.p.x; t.y = this.p.y; t.vx = t.vy = 0; t.r = 0.05;
+    t.vz = 0.5 / (this.flow * 0.62);
+    this.thorns[Math.floor(this.rng() * this.thorns.length)] = t;
   }
 
   // End the live lure as a miss.
@@ -194,7 +204,7 @@ export class Sim {
       }
       m.x = (m.x + m.vx * dt + w) % w;
       m.y = (m.y + m.vy * dt + 1) % 1;
-      m.z -= flow * dt;
+      m.z -= flow * m.vz * dt;
       if (m.z < -0.2) { this.motes[i] = this.newMote(); continue; }
       if (m.z > 0.3 || m.z < -0.05) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
@@ -209,7 +219,7 @@ export class Sim {
       const t = this.thorns[i];
       t.x = (t.x + t.vx * dt + w) % w;
       t.y = (t.y + t.vy * dt + 1) % 1;
-      t.z -= flow * 0.62 * dt;
+      t.z -= flow * 0.62 * t.vz * dt;
       t.rot += t.spin * dt;
       if (t.z < -0.2) { this.thorns[i] = this.newThorn(); continue; }
       const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) + 1e-6;
