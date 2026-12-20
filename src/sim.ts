@@ -1,11 +1,16 @@
 // The field: one body, drifting signals, hazards and, when the urge is full, one lure.
 // The field is the same in both chemistries. Only the Chem vector differs.
-import { Chem, Mode, Inner, chemFor, blend, clamp, E_CYCLE } from "./chem";
+// The field has depth: signals and hazards travel from far away (z = 1) to the
+// plane the body lives in (z = 0) and on past the eye.
+import { Chem, Mode, Inner, Profile, MID, chemFor, blend, clamp, E_CYCLE } from "./chem";
 
-export interface Mote { x: number; y: number; vx: number; vy: number; h: number; semi: number; ph: number; dead: number }
-export interface Thorn { x: number; y: number; vx: number; vy: number; r: number; rot: number; spin: number }
-export interface Lure { x: number; y: number; dir: number; age: number; ttl: number; dash: number; dashCd: number }
-export interface Pop { x: number; y: number; h: number; t0: number; big: boolean }
+// Size on screen of something at depth z. 1 at the body plane.
+export const persp = (z: number) => 1 / (1 + 3.2 * Math.max(z, -0.24));
+
+export interface Mote { x: number; y: number; z: number; vx: number; vy: number; h: number; semi: number; ph: number; dead: number }
+export interface Thorn { x: number; y: number; z: number; vx: number; vy: number; r: number; rot: number; spin: number }
+export interface Lure { x: number; y: number; dir: number; age: number; life: number; ttl: number; dash: number; dashCd: number }
+export interface Pop { x: number; y: number; z: number; h: number; t0: number; big: boolean }
 export type Ev =
   | { t: "mote"; x: number; semi: number; delay: number; w: number }
   | { t: "chain"; n: number }
@@ -46,30 +51,39 @@ export class Sim {
   chem: Chem;
   private rng: () => number;
   private stingCd = 0;
+  flow = 0.15; // depth travelled per second, read by the picture
+  cycSpeed = 1; // the start screens run the cycle faster to show it
 
-  constructor(seed: number, public mode: Mode, public w = 1.6) {
+  constructor(seed: number, public mode: Mode, public w = 1.6, public profile: Profile = MID) {
     this.rng = rngOf(seed);
     this.p.x = w / 2;
     this.hueT = this.rng() * 360; // no chemistry owns a colour: the start hue is drawn at random
-    for (let i = 0; i < 70; i++) this.motes.push(this.newMote());
-    for (let i = 0; i < 7; i++) {
-      const a = this.rng() * 6.283, s = 0.03 + this.rng() * 0.03;
-      let x = 0, y = 0;
-      do { x = this.rng() * w; y = this.rng(); } while (Math.hypot(x - this.p.x, y - this.p.y) < 0.3);
-      this.thorns.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 0.03 + this.rng() * 0.02, rot: this.rng() * 6, spin: (this.rng() - 0.5) * 1.2 });
-    }
-    this.chem = chemFor(mode, this.inner());
+    for (let i = 0; i < 110; i++) this.motes.push(this.newMote(0.08 + this.rng() * 0.92));
+    for (let i = 0; i < 7; i++) this.thorns.push(this.newThorn(0.35 + (i / 7) * 0.65));
+    this.chem = chemFor(mode, this.inner(), profile);
   }
 
   inner(): Inner {
     return { time: this.time, cyc: this.cyc, urge: this.urge, streak: this.streak, slump: this.slump, calm: this.calm, lure: !!this.lure, hueT: this.hueT };
   }
 
-  private newMote(): Mote {
-    const a = this.rng() * 6.283, s = 0.015 + this.rng() * 0.03;
+  private newThorn(z = 1): Thorn {
+    const a = this.rng() * 6.283, s = this.rng() * 0.012;
+    // Half of them are on course for where the body is now.
+    const aimed = this.rng() < 0.5;
+    const x = aimed ? clamp(this.p.x + (this.rng() - 0.5) * 0.1, 0.05, this.w - 0.05) : this.rng() * this.w;
+    const y = aimed ? clamp(this.p.y + (this.rng() - 0.5) * 0.1, 0.05, 0.95) : this.rng();
+    return { x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 0.045 + this.rng() * 0.035, rot: this.rng() * 6, spin: (this.rng() - 0.5) * 1.2 };
+  }
+
+  private newMote(z = 1): Mote {
+    const a = this.rng() * 6.283, s = 0.005 + this.rng() * 0.02;
     const oct = Math.floor(this.rng() * 2.4);
+    // A third of the signals head for the neighbourhood of the body.
+    const near = this.rng() < 0.35, ra = this.rng() * 6.283, rr = Math.sqrt(this.rng()) * 0.28;
     return {
-      x: this.rng() * this.w, y: this.rng(), vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      x: near ? clamp(this.p.x + Math.cos(ra) * rr, 0, this.w - 1e-6) : this.rng() * this.w,
+      y: near ? clamp(this.p.y + Math.sin(ra) * rr, 0, 1 - 1e-6) : this.rng(), z, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
       h: this.rng(), semi: oct * 12 + SCALE[Math.floor(this.rng() * 5)], ph: this.rng() * 6.283, dead: 0,
     };
   }
@@ -92,15 +106,15 @@ export class Sim {
     return (c.breadth + (1 - c.breadth) * a) * (1 - c.tunnel * (1 - a));
   }
 
-  swap() {
-    this.mode = this.mode === "T" ? "E" : "T";
+  swap(to: Mode = this.mode === "T" ? "E" : "T") {
+    this.mode = to;
   }
 
   step(dt: number, tx: number, ty: number) {
     const p = this.p, w = this.w;
     this.time += dt;
-    this.cyc = (this.cyc + dt / E_CYCLE) % 1;
-    this.chem = blend(this.chem, chemFor(this.mode, this.inner()), 1 - Math.exp(-dt * 2.4));
+    this.cyc = (this.cyc + (dt * this.cycSpeed) / E_CYCLE) % 1;
+    this.chem = blend(this.chem, chemFor(this.mode, this.inner(), this.profile), 1 - Math.exp(-dt * 2.4));
     const c = this.chem;
 
     this.slump = Math.max(0, this.slump - dt / 9);
@@ -135,36 +149,45 @@ export class Sim {
 
     if (l) this.stepLure(l, dt);
 
-    // Signals drift and wrap.
-    const reach = 0.03 + 0.02 * c.breadth;
+    // Signals come out of the depth. Close to the plane they bend toward the body.
+    const flow = 0.13 * (0.6 + 0.6 * c.gain);
+    this.flow = flow;
+    const reach = 0.035 + 0.02 * c.breadth, mag = 0.07 + 0.07 * c.breadth;
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
       if (m.dead > 0) {
         m.dead -= dt;
-        if (m.dead <= 0) {
-          const n = this.newMote();
-          if (Math.hypot(n.x - p.x, n.y - p.y) < 0.12) n.x = (n.x + w / 2) % w;
-          this.motes[i] = n;
-        }
+        if (m.dead <= 0) this.motes[i] = this.newMote();
         continue;
       }
       m.x = (m.x + m.vx * dt + w) % w;
       m.y = (m.y + m.vy * dt + 1) % 1;
-      if (Math.hypot(m.x - p.x, m.y - p.y) < reach) this.gather(i);
+      m.z -= flow * dt;
+      if (m.z < -0.2) { this.motes[i] = this.newMote(); continue; }
+      if (m.z > 0.3 || m.z < -0.05) continue;
+      const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
+      if (m.z <= 0.03 && d < reach) { this.gather(i); continue; }
+      if (m.z > 0 && d < mag) {
+        const f = Math.min(1, (1 - m.z / 0.3) * dt * 7);
+        m.x += dx * f; m.y += dy * f;
+      }
     }
 
-    for (const t of this.thorns) {
+    for (let i = 0; i < this.thorns.length; i++) {
+      const t = this.thorns[i];
       t.x = (t.x + t.vx * dt + w) % w;
       t.y = (t.y + t.vy * dt + 1) % 1;
+      t.z -= flow * 0.62 * dt;
       t.rot += t.spin * dt;
+      if (t.z < -0.2) { this.thorns[i] = this.newThorn(); continue; }
       const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) + 1e-6;
-      if (d < t.r + 0.012 && p.inv <= 0) {
+      if (Math.abs(t.z) < 0.03 && d < t.r + 0.012 && p.inv <= 0) {
         p.glow = Math.max(0.12, p.glow - 0.18);
         p.inv = 1.2;
         p.vx += (dx / d) * 1.2;
         p.vy += (dy / d) * 1.2;
         this.events.push({ t: "thorn", x: t.x });
-      } else if (d < t.r * 3.2 && c.threat > 1 && this.stingCd <= 0) {
+      } else if (t.z < 0.22 && t.z > -0.03 && d < t.r * 2.6 && c.threat > 1 && this.stingCd <= 0) {
         // Startle without contact: the alarm fires on a near miss.
         this.stingCd = 0.45;
         this.events.push({ t: "sting", x: t.x });
@@ -179,10 +202,10 @@ export class Sim {
     const take = (i: number, delay: number) => {
       const m = this.motes[i];
       const w = 0.35 + 0.65 * this.seen(m.x, m.y);
-      m.dead = 2 + this.rng() * 2.5;
+      m.dead = 0.2 + this.rng() * 0.8;
       this.p.glow = Math.min(1, this.p.glow + (delay ? 0.015 : 0.03));
       this.events.push({ t: "mote", x: m.x / this.w, semi: m.semi, delay, w });
-      this.pops.push({ x: m.x, y: m.y, h: m.h, t0: this.time + delay, big: false });
+      this.pops.push({ x: m.x, y: m.y, z: Math.max(0, m.z), h: m.h, t0: this.time + delay, big: false });
     };
     const origin = { ...this.motes[first] };
     take(first, 0);
@@ -195,7 +218,7 @@ export class Sim {
       const q = queue.shift()!;
       for (let j = 0; j < this.motes.length && n < 7; j++) {
         const m = this.motes[j];
-        if (m.dead > 0 || Math.hypot(m.x - q.x, m.y - q.y) > R) continue;
+        if (m.dead > 0 || Math.hypot(m.x - q.x, m.y - q.y, (m.z - q.z) * 0.6) > R) continue;
         queue.push({ ...m });
         take(j, ++n * 0.085);
       }
@@ -203,19 +226,23 @@ export class Sim {
     if (n) this.events.push({ t: "chain", n });
   }
 
-  private spawnLure() {
+  private spawnLure(life = 0) {
     let x = 0, y = 0, k = 0;
     do {
       x = 0.08 + this.rng() * (this.w - 0.16);
       y = 0.08 + this.rng() * 0.84;
     } while (Math.hypot(x - this.p.x, y - this.p.y) < 0.45 && ++k < 40);
-    this.lure = { x, y, dir: this.rng() * 6.283, age: 0, ttl: 12, dash: 0, dashCd: 0 };
+    this.lure = { x, y, dir: this.rng() * 6.283, age: 0, life, ttl: 12, dash: 0, dashCd: 0 };
     this.events.push({ t: "lure" });
   }
 
   private stepLure(l: Lure, dt: number) {
     const p = this.p;
     l.age += dt;
+    l.life += dt;
+    // A restless reading: before this one is caught, another lights up somewhere else.
+    const hop = this.mode === "X" ? this.profile.hop : 0;
+    if (hop > 0.35 && l.age > 7.5 - 6 * hop && l.life < l.ttl) { this.spawnLure(l.life); return; }
     l.dash = Math.max(0, l.dash - dt);
     l.dashCd -= dt;
     const dx = l.x - p.x, dy = l.y - p.y, d = Math.hypot(dx, dy);
@@ -233,7 +260,7 @@ export class Sim {
 
     if (d < 0.038) {
       // Hit: burst, then a short wide quiet. Each hit raises the gain.
-      this.pops.push({ x: l.x, y: l.y, h: 0.5, t0: this.time, big: true });
+      this.pops.push({ x: l.x, y: l.y, z: 0, h: 0.5, t0: this.time, big: true });
       this.events.push({ t: "capture", x: l.x / this.w });
       this.lure = null;
       this.urge = 0;
@@ -242,7 +269,7 @@ export class Sim {
       this.streak = Math.min(5, this.streak + 1);
       this.hueT = (this.hueT + 67) % 360;
       p.glow = Math.min(1, p.glow + 0.25);
-    } else if (l.age > l.ttl) {
+    } else if (l.life > l.ttl) {
       // Miss: the level drops and the field goes flat.
       this.events.push({ t: "escape" });
       this.lure = null;

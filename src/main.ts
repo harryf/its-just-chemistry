@@ -1,74 +1,257 @@
-import { Mode, Phase, phaseOf } from "./chem";
+import { Mode, Phase, Profile, Trait, MID, TRAITS, phaseOf, encode, decode, clamp } from "./chem";
 import { Sim } from "./sim";
 import { Sound } from "./audio";
 import { Renderer } from "./render";
+import { door, sigil, card } from "./art";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>("field"), hud = $<HTMLCanvasElement>("hud");
-const menu = $("menu"), notes = $("notes"), bar = $("bar"), cap = $("caption");
+const menu = $("menu"), quiz = $("quiz"), notes = $("notes"), glyph = $("glyph"), hint = $("hint"), toast = $("toast");
+const bShare = $("b-share"), bQuit = $("b-quit"), bInfo = $("b-info");
 const sound = new Sound();
-const view = new Renderer(cv, hud);
+const view = new Renderer($<HTMLCanvasElement>("bg"), cv, hud);
 const q = new URLSearchParams(location.search);
+const KEY = "ijc.profile";
+
+// A link can carry a chemistry: #x=<eight dials> or #m=T / #m=E.
+const hash = new URLSearchParams(location.hash.slice(1));
+const shared = decode(hash.get("x") ?? "");
+const sharedMode = hash.get("m") === "T" || hash.get("m") === "E" ? (hash.get("m") as Mode) : null;
+let stored: Profile | null = null;
+try { stored = decode(localStorage.getItem(KEY) ?? ""); } catch { /* private mode */ }
+let mine: Profile | null = shared ?? stored;
 
 let sim = new Sim(7, "E", innerWidth / innerHeight);
 sim.cyc = 0.33;
-let playing = false, captions = true;
+let playing = false;
 let tx = sim.w / 2, ty = 0.5, moved = false;
-let lastPhase: Phase | null = null, pullT = 0;
-const said = new Map<string, number>();
-let capTimer = 0;
+let lastPhase: Phase | null = null;
+const shown = new Map<string, number>();
+let glyphTimer = 0, toastTimer = 0;
 
-function say(key: string, text: string, every = 50) {
-  if (!captions || !playing) return;
+// Signs in place of captions: one small drawing per thing that just happened.
+const SIGNS: Record<string, string> = {
+  low: `<circle cx="24" cy="24" r="3"/>`,
+  rise: `<path d="M10 38L22 26M22 26L22 12M22 26L38 20"/><circle cx="10" cy="38" r="2.5"/><circle cx="22" cy="26" r="2.5"/><circle cx="22" cy="12" r="2.5"/><circle cx="38" cy="20" r="2.5"/>`,
+  peak: `<path d="M24 24L24 8M24 24L38 16M24 24L38 32M24 24L24 40M24 24L10 32M24 24L10 16M24 8L38 16L38 32L24 40L10 32L10 16Z"/><circle cx="24" cy="24" r="3"/>`,
+  luteal: `<path d="M6 16q6-7 12 0t12 0 12 0M6 26q6-7 12 0t12 0 12 0M6 36q6-7 12 0t12 0 12 0"/>`,
+  withdrawal: `<path d="M4 26l6-12 6 22 6-28 6 30 6-22 5 14 5-8"/>`,
+  build: `<path d="M24 8a16 16 0 1 1-16 16"/><path d="M24 2l6 6-6 6"/>`,
+  lure: `<circle cx="24" cy="24" r="16"/><circle cx="24" cy="24" r="8"/><circle cx="24" cy="24" r="1.5"/>`,
+  hit: `<path d="M24 4v10M24 34v10M4 24h10M34 24h10M10 10l7 7M31 31l7 7M38 10l-7 7M17 31l-7 7"/>`,
+  miss: `<path d="M6 16h14q12 0 20 20"/><path d="M34 34l6 2 2-6"/>`,
+  chain: `<path d="M11 24h5M21 24h6M32 24h5"/><circle cx="8" cy="24" r="3"/><circle cx="18.5" cy="24" r="3"/><circle cx="29.5" cy="24" r="3"/><circle cx="40" cy="24" r="3"/>`,
+  thorn: `<path d="M24 4l4 12 12-4-6 11 10 7-12 3 1 12-9-8-9 8 1-12-12-3 10-7-6-11 12 4z"/>`,
+  sting: `<path d="M28 4L12 26h10l-4 18 18-24H25z"/>`,
+  hop: `<circle cx="10" cy="32" r="3"/><circle cx="38" cy="14" r="3"/><path d="M13 28q10-22 22-11" stroke-dasharray="3 4"/>`,
+};
+function sign(key: string, every = 45) {
+  if (!playing) return;
   const now = performance.now() / 1000;
-  if (now - (said.get(key) ?? -999) < every) return;
-  said.set(key, now);
-  cap.textContent = text;
-  cap.classList.add("on");
-  clearTimeout(capTimer);
-  capTimer = window.setTimeout(() => cap.classList.remove("on"), 5200);
+  if (now - (shown.get(key) ?? -999) < every) return;
+  shown.set(key, now);
+  glyph.innerHTML = `<svg viewBox="0 0 48 48">${SIGNS[key]}</svg>`;
+  glyph.classList.add("on");
+  clearTimeout(glyphTimer);
+  glyphTimer = window.setTimeout(() => glyph.classList.remove("on"), 2600);
+}
+function tell(text: string) {
+  toast.textContent = text;
+  toast.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("on"), 2200);
 }
 
-const PHASE: Record<Phase, string> = {
-  low: "Both hormones are low. The field is sparse and quiet.",
-  rise: "Oestradiol climbs. New threads grow between the signals.",
-  peak: "Peak. The whole field registers at once, in full colour.",
-  luteal: "Progesterone takes over. Warm, slow, padded. Hazards feel far away.",
-  withdrawal: "Both fall fast. The padding is gone. Same field, louder edges.",
-};
+// --- Steering by tilt -------------------------------------------------------
+const RANGE = 17; // degrees from rest to the edge of the field
+const tilt = { asked: false, live: false, x0: 0, y0: 0, set: false };
+let touching = false;
+function onTilt(e: DeviceOrientationEvent) {
+  if (e.beta == null || e.gamma == null) return;
+  const ang = (screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0) as number;
+  let dx = e.gamma, dy = e.beta;
+  if (ang === 90) { dx = e.beta; dy = -e.gamma; }
+  else if (ang === 270 || ang === -90) { dx = -e.beta; dy = e.gamma; }
+  else if (ang === 180) { dx = -e.gamma; dy = -e.beta; }
+  if (!playing) { tilt.set = false; return; }
+  const hw = sim.w / 2;
+  // While a finger steers, or at the first reading, rest is wherever the phone is now.
+  if (!tilt.set || touching) {
+    tilt.x0 = dx - ((tx - hw) / hw) * RANGE;
+    tilt.y0 = dy - ((ty - 0.5) / 0.5) * RANGE;
+    tilt.set = true;
+    if (touching) return;
+  }
+  let nx = (dx - tilt.x0) / RANGE, ny = (dy - tilt.y0) / RANGE;
+  // Past the edge the rest point follows, so the way back starts at once.
+  if (Math.abs(nx) > 1) { tilt.x0 += (Math.abs(nx) - 1) * Math.sign(nx) * RANGE; nx = Math.sign(nx); }
+  if (Math.abs(ny) > 1) { tilt.y0 += (Math.abs(ny) - 1) * Math.sign(ny) * RANGE; ny = Math.sign(ny); }
+  if (!tilt.live) { tilt.live = true; hint.classList.add("on"); setTimeout(() => hint.classList.remove("on"), 4200); }
+  moved = true;
+  tx = hw + nx * hw;
+  ty = 0.5 + ny * 0.5;
+}
+function askTilt() {
+  if (tilt.asked || !("DeviceOrientationEvent" in window)) return;
+  tilt.asked = true;
+  const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+  if (typeof D.requestPermission === "function") {
+    D.requestPermission().then((r) => { if (r === "granted") addEventListener("deviceorientation", onTilt); }).catch(() => { tilt.asked = false; });
+  } else addEventListener("deviceorientation", onTilt);
+}
+
+// --- Screens ---------------------------------------------------------------
+function show(which: "menu" | "quiz" | "play") {
+  menu.hidden = which !== "menu";
+  quiz.hidden = which !== "quiz";
+  bInfo.hidden = which !== "menu";
+  bShare.hidden = bQuit.hidden = hud.hidden = which !== "play";
+  notes.hidden = true;
+  glyph.classList.remove("on");
+  cv.style.pointerEvents = which === "play" ? "auto" : "none";
+}
 
 function start(mode: Mode) {
-  sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight);
+  askTilt(); // must run inside the tap
+  sound.setMuted(!!q.get("mute"));
+  sound.start();
+  sim = new Sim((Date.now() & 0xffff) || 1, mode, innerWidth / innerHeight, mine ?? MID);
   if (q.has("cyc")) sim.cyc = Number(q.get("cyc"));
   if (q.has("urge")) sim.urge = Number(q.get("urge"));
   playing = true;
   lastPhase = null;
-  said.clear();
-  menu.hidden = true; notes.hidden = true; bar.hidden = false; hud.hidden = false;
-  sound.start();
-  if (mode === "T") say("start", "Testosterone. A steady level with a slow daily wave. Gather the lights.");
+  shown.clear();
+  tx = sim.w / 2; ty = 0.5; tilt.set = false;
+  show("play");
 }
 
 function toMenu() {
   playing = false;
-  menu.hidden = false; bar.hidden = true; hud.hidden = true; notes.hidden = true;
-  cap.classList.remove("on");
+  moved = false;
+  sim.mode = "E"; sim.cycSpeed = 1;
   sound.setMuted(true);
+  refreshDoor();
+  show("menu");
 }
 
 function swap() {
   if (!playing) return;
-  sim.swap();
-  lastPhase = phaseOf(sim.cyc);
-  said.delete("swap");
-  say("swap", sim.mode === "T" ? "Same field. Now on testosterone." : "Same field. Now on oestradiol and progesterone.", 0);
+  const order: Mode[] = mine ? ["T", "E", "X"] : ["T", "E"];
+  sim.swap(order[(order.indexOf(sim.mode) + 1) % order.length]);
+  lastPhase = null;
 }
 
+async function share() {
+  const mode = sim.mode;
+  const url = location.origin + location.pathname + "#" + (mode === "X" ? "x=" + encode(sim.profile) : "m=" + mode);
+  const text = "This is how my brain works";
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  try {
+    if (nav.share) {
+      const blob = await new Promise<Blob | null>((r) => card(mode, mode === "X" ? sim.profile : null, sim.hueT).toBlob(r, "image/png"));
+      const files = blob ? [new File([blob], "my-chemistry.png", { type: "image/png" })] : [];
+      if (files.length && nav.canShare?.({ files })) await nav.share({ title: "It\u2019s Just Chemistry", text, url, files });
+      else await nav.share({ title: "It\u2019s Just Chemistry", text, url });
+      return;
+    }
+    await navigator.clipboard.writeText(text + ": " + url);
+    tell("Link copied");
+  } catch (e) {
+    if ((e as Error).name === "AbortError") return;
+    try { await navigator.clipboard.writeText(text + ": " + url); tell("Link copied"); } catch { tell(url); }
+  }
+}
+
+// --- Find your chemistry -----------------------------------------------------
+const ASK: [Trait, string, string, string][] = [
+  ["drive", "When I want something", "it can wait", "it takes the wheel"],
+  ["hop", "Something new sparkles", "later", "already there"],
+  ["wide", "My attention is a", "laser", "lantern"],
+  ["link", "One thought arrives", "alone", "with a whole swarm"],
+  ["alarm", "A sudden bang", "hm?", "on the ceiling"],
+  ["vivid", "The world comes in", "soft", "at full volume"],
+  ["tide", "My inner weather", "one climate", "four seasons a month"],
+  ["fall", "When I miss", "shrug", "lights out"],
+];
+let draft: Profile = { ...MID }, step = 0;
+const range = $<HTMLInputElement>("q-range"), dots = $("q-dots");
+const doneCv = $("q-done").querySelector("canvas")!;
+
+function openQuiz() {
+  sound.setMuted(!!q.get("mute"));
+  sound.start();
+  draft = { ...(mine ?? MID) };
+  step = 0;
+  playing = false; moved = false;
+  sim = new Sim((Date.now() & 0xffff) || 1, "X", innerWidth / innerHeight, draft);
+  dots.innerHTML = ASK.map(() => "<b></b>").join("");
+  show("quiz");
+  askStep();
+}
+function askStep() {
+  const done = step >= ASK.length;
+  $("q-ask").hidden = done;
+  $("q-done").hidden = !done;
+  sim.cycSpeed = 1;
+  if (done) {
+    mine = { ...draft };
+    try { localStorage.setItem(KEY, encode(mine)); } catch { /* private mode */ }
+    return;
+  }
+  const [k, text, lo, hi] = ASK[step];
+  $("q-text").textContent = text;
+  $("q-lo").textContent = lo;
+  $("q-hi").textContent = hi;
+  range.value = String(Math.round(draft[k] * 15));
+  [...dots.children].forEach((d, i) => d.classList.toggle("on", i <= step));
+  // Let the field show what this dial does while it is being moved.
+  if (k === "tide" || k === "vivid") sim.cycSpeed = 7;
+  if (k === "drive" || k === "hop" || k === "fall") sim.urge = Math.max(sim.urge, 0.75);
+  if (k === "fall") sim.slump = 1;
+}
+range.oninput = () => {
+  const k = ASK[step][0];
+  draft[k] = Number(range.value) / 15;
+  sim.profile = draft;
+  if (k === "fall") sim.slump = 1;
+};
+$("q-next").onclick = () => { step++; askStep(); };
+$("q-back").onclick = () => { if (step === 0) toMenu(); else { step--; askStep(); } };
+$("q-play").onclick = () => start("X");
+
+// --- Start screen ------------------------------------------------------------
+const doors = (["T", "E", "X"] as const).map((k) => ({ k, g: $("go-" + k.toLowerCase()).querySelector("canvas")!.getContext("2d")! }));
+function refreshDoor() {
+  $("x-label").textContent = shared && mine === shared ? "Shared with you" : mine ? "Your chemistry" : "Find your chemistry";
+  $("go-x").setAttribute("aria-label", mine ? "Play this chemistry" : "Find your chemistry");
+  $("redo").hidden = !mine;
+  $("redo").textContent = shared && mine === shared ? "find yours" : "again";
+  $("go-x").classList.toggle("hot", !!shared && mine === shared);
+  if (sharedMode) $("go-" + sharedMode.toLowerCase()).classList.add("hot");
+}
+$("go-t").onclick = () => start("T");
+$("go-e").onclick = () => start("E");
+$("go-x").onclick = () => (mine ? start("X") : openQuiz());
+$("redo").onclick = () => { if (mine === shared) mine = stored; openQuiz(); };
+// Looking at a door shows its field behind the doors.
+for (const [id, m] of [["go-t", "T"], ["go-e", "E"]] as const) {
+  $(id).addEventListener("pointerenter", () => { if (!playing && quiz.hidden) sim.mode = m; });
+}
+$("go-x").addEventListener("pointerenter", () => { if (!playing && quiz.hidden && mine) { sim.profile = mine; sim.mode = "X"; } });
+
+// --- Loop --------------------------------------------------------------------
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!moved && !playing) { tx = sim.w / 2 + Math.cos(now / 1900) * 0.3; ty = 0.5 + Math.sin(now / 1300) * 0.25; }
   advance(dt);
+  const t = now / 1000;
+  if (!menu.hidden) for (const d of doors) door(d.g, d.k, t, (sim.hueT + t * 12) % 360, d.k === "X" ? mine : null);
+  if (!quiz.hidden && step >= ASK.length) {
+    const g = doneCv.getContext("2d")!;
+    g.clearRect(0, 0, 600, 600);
+    sigil(g, 300, 300, 250, draft, t);
+  }
   requestAnimationFrame(frame);
 }
 
@@ -77,71 +260,68 @@ function advance(dt: number) {
   sound.update(sim.chem);
   for (const e of sim.events) {
     sound.handle(e, sim.chem);
-    if (e.t === "lure") say("lure", sim.mode === "T" ? "One thing lights up. The rest of the field goes dark." : "A pull appears. Here it is mild and easy to leave.");
-    if (e.t === "capture") say(sim.streak >= 3 ? "streak" : "hit", sim.streak >= 3 ? "Each hit turns the gain up. Hazards read smaller than they are." : "Hit. A burst, then a short, wide quiet.");
-    if (e.t === "escape") say("miss", "Missed. The level drops and the field goes flat for a while.");
-    if (e.t === "thorn") say("thorn", sim.chem.threat < 0.4 ? "You barely saw that coming. The warning signal is turned down." : "A hazard. It costs light.");
-    if (e.t === "chain" && e.n >= 3) say("chain", "Touch one signal and its neighbours answer.");
-    if (e.t === "sting") say("sting", "The alarm fires on a near miss. Nothing touched you.");
+    if (e.t === "lure") sign(sim.lure && sim.lure.life > 0.5 ? "hop" : "lure");
+    if (e.t === "capture") sign("hit");
+    if (e.t === "escape") sign("miss");
+    if (e.t === "thorn") sign("thorn");
+    if (e.t === "chain" && e.n >= 3) sign("chain");
+    if (e.t === "sting") sign("sting");
   }
   sim.events.length = 0;
-  if (playing && sim.mode === "E") {
-    const ph = phaseOf(sim.cyc);
-    if (ph !== lastPhase) { lastPhase = ph; said.delete("phase"); say("phase", PHASE[ph], 0); }
-  }
-  if (playing && sim.mode === "T") {
-    if (!sim.lure && sim.urge > 0.55) say("build", "Drive builds on its own. Nothing asked for it.");
-    pullT = sim.lure ? pullT + dt : 0;
-    if (pullT > 3.5) say("pull", "It pulls you. You can hold still, but that takes effort.");
+  if (playing) {
+    const tide = sim.mode === "E" ? 1 : sim.mode === "X" ? sim.profile.tide : 0;
+    if (tide > 0.4) {
+      const ph = phaseOf(sim.cyc);
+      if (ph !== lastPhase) { lastPhase = ph; shown.delete(ph); sign(ph, 0); }
+    }
+    if (!sim.lure && sim.urge > 0.55 && sim.chem.pull > 2) sign("build");
   }
   view.draw(sim);
 }
 
-function point(e: PointerEvent) {
+// Mouse: the body goes to the pointer. Finger: the body moves by as much as the finger does,
+// from wherever it rests, so the hand need not cover it.
+let fx = 0, fy = 0;
+function point(e: PointerEvent, down = false) {
   if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
   moved = true;
+  if (e.pointerType === "touch") {
+    if (!down && touching) {
+      tx = clamp(tx + ((e.clientX - fx) / innerHeight) * 1.35, 0, sim.w);
+      ty = clamp(ty + ((e.clientY - fy) / innerHeight) * 1.35);
+    }
+    fx = e.clientX; fy = e.clientY;
+    return;
+  }
   tx = e.clientX / innerHeight;
   ty = e.clientY / innerHeight;
 }
-addEventListener("pointermove", point);
-addEventListener("pointerdown", (e) => { point(e); if (playing) sound.start(); });
+cv.addEventListener("pointermove", (e) => point(e));
+cv.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") touching = true; point(e, true); if (playing) sound.start(); });
+for (const n of ["pointerup", "pointercancel"]) addEventListener(n, (e) => { if ((e as PointerEvent).pointerType === "touch") touching = false; });
 addEventListener("resize", () => { view.resize(); sim.w = innerWidth / innerHeight; });
 addEventListener("keydown", (e) => {
+  if (e.target === range) return;
   if (playing) sound.start();
   if (e.key === " ") { e.preventDefault(); swap(); }
-  else if (e.key === "Escape") { if (!notes.hidden) notes.hidden = true; else toMenu(); }
-  else if (e.key === "n" || e.key === "N") notes.hidden = !notes.hidden;
-  else if (e.key === "c" || e.key === "C") toggleCaptions();
-  else if (e.key === "m" || e.key === "M") toggleSound();
+  else if (e.key === "Escape") { if (!notes.hidden) notes.hidden = true; else if (playing || !quiz.hidden) toMenu(); }
+  else if (e.key === "m" || e.key === "M") sound.setMuted(!sound.muted);
 });
 
-function toggleCaptions() {
-  captions = !captions;
-  $("b-cap").setAttribute("aria-pressed", String(captions));
-  if (!captions) cap.classList.remove("on");
-}
-function toggleSound() {
-  sound.setMuted(!sound.muted);
-  $("b-snd").setAttribute("aria-pressed", String(!sound.muted));
-}
-
-$("go-t").onclick = () => { sound.setMuted(false); start("T"); };
-$("go-e").onclick = () => { sound.setMuted(false); start("E"); };
-$("b-swap").onclick = swap;
-$("b-notes").onclick = () => (notes.hidden = !notes.hidden);
-$("m-notes").onclick = () => (notes.hidden = false);
+bShare.onclick = () => void share();
+bQuit.onclick = toMenu;
+bInfo.onclick = () => (notes.hidden = false);
 $("n-close").onclick = () => (notes.hidden = true);
-$("b-cap").onclick = toggleCaptions;
-$("b-snd").onclick = toggleSound;
-$("b-menu").onclick = toMenu;
 
 view.resize();
+refreshDoor();
+show("menu");
 let last = performance.now();
 if (q.get("mute")) sound.muted = true;
 const m = q.get("mode");
-if (m === "T" || m === "E") start(m);
+if (m === "T" || m === "E" || m === "X") start(m);
 (window as unknown as Record<string, unknown>).__iw = {
-  get sim() { return sim; }, sound, swap, start, Sound,
+  get sim() { return sim; }, sound, swap, start, openQuiz, Sound, onTilt, card,
   // Test hook: run n frames by hand (a hidden tab gets no animation frames).
   tick(n: number, x?: number, y?: number) {
     if (x !== undefined) { moved = true; tx = x; ty = y ?? 0.5; }

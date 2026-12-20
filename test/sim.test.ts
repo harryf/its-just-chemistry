@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chemFor, oestradiol, progesterone, phaseOf, Inner } from "../src/chem";
+import { chemFor, oestradiol, progesterone, phaseOf, Inner, MID, encode, decode } from "../src/chem";
 import { Sim } from "../src/sim";
 
 const base: Inner = { time: 0, cyc: 0, urge: 0, streak: 0, slump: 0, calm: 0, lure: false, hueT: 0 };
@@ -95,7 +95,7 @@ function cluster(mode: "T" | "E", cyc: number) {
   s.thorns.length = 0;
   for (const m of s.motes) m.dead = 99;
   const ring = [[0, 0], [0.08, 0], [-0.08, 0], [0, 0.08], [0, -0.08]];
-  ring.forEach(([dx, dy], i) => Object.assign(s.motes[i], { x: s.p.x + dx, y: s.p.y + dy, vx: 0, vy: 0, dead: 0 }));
+  ring.forEach(([dx, dy], i) => Object.assign(s.motes[i], { x: s.p.x + dx, y: s.p.y + dy, z: 0, vx: 0, vy: 0, dead: 0 }));
   s.step(1 / 60, s.p.x, s.p.y);
   return s.events.filter((e) => e.t === "mote").length;
 }
@@ -110,4 +110,51 @@ test("same seed, same field", () => {
   run(a, 5); run(b, 5);
   expect(a.p).toEqual(b.p);
   expect(a.motes[10]).toEqual(b.motes[10]);
+});
+
+test("signals come out of the depth and reach the body plane", () => {
+  const s = new Sim(5, "E");
+  const far = s.motes.filter((m) => m.z > 0.5).length;
+  expect(far).toBeGreaterThan(30);
+  expect(run(s, 20)).toContain("mote");
+  expect(s.motes.every((m) => m.z <= 1 && m.z >= -0.21)).toBe(true);
+});
+
+test("a personal chemistry travels in a link and comes back the same", () => {
+  const p = { ...MID, drive: 1, wide: 0, alarm: 14 / 15 };
+  expect(encode(p)).toHaveLength(8);
+  const back = decode(encode(p))!;
+  expect(back.drive).toBe(1);
+  expect(back.wide).toBe(0);
+  expect(encode(back)).toBe(encode(p));
+  expect(decode("zzzz")).toBeNull();
+});
+
+test("X: each dial moves its own part of the reading", () => {
+  const at = (o: object, i: object = {}) => chemFor("X", { ...base, ...i }, { ...MID, ...o });
+  expect(at({ drive: 1 }).pull).toBeGreaterThan(at({ drive: 0 }).pull * 3);
+  expect(at({ wide: 0 }, { urge: 1, lure: true }).tunnel).toBeGreaterThan(0.8);
+  expect(at({ wide: 1 }, { urge: 1, lure: true }).tunnel).toBeLessThan(0.1);
+  expect(at({ link: 1 }).link).toBeGreaterThan(at({ link: 0 }).link + 0.5);
+  expect(at({ alarm: 1 }).threat).toBeGreaterThan(1);
+  expect(at({ alarm: 0 }).threat).toBeLessThan(0.3);
+  expect(at({ vivid: 1 }).spectrum).toBeGreaterThan(at({ vivid: 0 }).spectrum + 0.5);
+  expect(at({ tide: 0 }, { cyc: 0.93 }).jitter).toBe(0);
+  expect(at({ tide: 1 }, { cyc: 0.93 }).jitter).toBeGreaterThan(0.9);
+  expect(at({ fall: 1 }, { slump: 1 }).bright).toBeLessThan(at({ fall: 0 }, { slump: 1 }).bright);
+});
+
+test("X: a restless reading lights a second lure before the first is caught", () => {
+  const count = (hop: number) => {
+    const s = new Sim(6, "X", 1.6, { ...MID, drive: 1, hop });
+    let n = 0;
+    for (let t = 0; t < 30; t += 1 / 60) {
+      if (s.lure) { s.p.x = s.lure.x > s.w / 2 ? 0.05 : s.w - 0.05; s.p.vx = 0; }
+      s.step(1 / 60, s.p.x, s.p.y);
+      n += s.events.filter((e) => e.t === "lure").length;
+      s.events.length = 0;
+    }
+    return n;
+  };
+  expect(count(1)).toBeGreaterThan(count(0) * 2);
 });

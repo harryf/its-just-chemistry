@@ -1,7 +1,7 @@
 {
   "name": "It's Just Chemistry",
   "short_name": "Chemistry",
-  "description": "One field, two chemistries: feel a brain on testosterone, then on oestradiol and progesterone.",
+  "description": "Fly through one field on three chemistries: testosterone, oestradiol with progesterone, or your own.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

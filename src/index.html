@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>It&#39;s Just Chemistry</title>
-<meta name="description" content="One field, two chemistries: feel a brain on testosterone, then on oestradiol and progesterone.">
+<meta name="description" content="Fly through one field on three chemistries: testosterone, oestradiol with progesterone, or your own.">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -18,111 +18,204 @@
   html, body { margin: 0; height: 100%; background: #000; color: #f2f2f2; overflow: hidden; overscroll-behavior: none;
     -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  #field { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: none; }
-  #hud { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 150px; height: 150px; pointer-events: none; }
+  #bg, #field { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #field { touch-action: none; cursor: none; }
+  #hud { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); width: 96px; height: 96px; pointer-events: none; opacity: .6; }
   [hidden] { display: none !important; }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  #menu { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; overflow: auto;
-    background: radial-gradient(ellipse at center, rgba(0,0,0,.72), rgba(0,0,0,.35)); }
-  #menu .in { max-width: 640px; width: 100%; text-align: center; }
-  h1 { font-size: clamp(30px, 7vw, 60px); letter-spacing: .1em; font-weight: 200; margin: 0 0 6px; line-height: 1.15; }
-  .sub { opacity: .8; margin: 0 0 26px; }
-  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .pick button { padding: 22px 14px; border: 1px solid rgba(255,255,255,.55); border-radius: 14px;
-    background: rgba(0,0,0,.45); text-align: center; transition: background .2s, transform .2s; }
-  .pick button:hover, .pick button:focus-visible { background: rgba(255,255,255,.14); transform: translateY(-2px); outline: none; }
-  .pick b { display: block; font-size: 22px; font-weight: 500; letter-spacing: .04em; }
-  .pick span { display: block; font-size: 14px; opacity: .78; margin-top: 6px; }
-  .how { font-size: 14px; opacity: .8; margin: 24px 0 10px; }
-  kbd { border: 1px solid rgba(255,255,255,.5); border-radius: 5px; padding: 0 6px; font: inherit; font-size: 13px; }
-  .link { background: none; border: 0; text-decoration: underline; opacity: .85; font-size: 14px; padding: 8px; }
-  #bar { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); left: 10px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-  #bar button { padding: 7px 11px; font-size: 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
-    background: rgba(0,0,0,.5); opacity: .75; }
-  #bar button:hover, #bar button:focus-visible { opacity: 1; outline: none; border-color: #fff; }
-  #bar button[aria-pressed="false"] { text-decoration: line-through; opacity: .5; }
-  #caption { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(88vw, 620px);
-    text-align: center; font-size: clamp(16px, 2.4vw, 21px); text-shadow: 0 0 12px #000, 0 0 3px #000;
-    opacity: 0; transition: opacity .7s; pointer-events: none; }
-  #caption.on { opacity: .95; }
-  #notes { position: fixed; inset: 0; background: rgba(0,0,0,.88); overflow: auto; padding: 22px; cursor: auto; }
-  #notes .in { max-width: 760px; margin: 0 auto; }
-  #notes h2 { font-weight: 300; letter-spacing: .06em; margin: 0 0 4px; }
-  #notes h3 { font-weight: 500; margin: 26px 0 6px; }
-  #notes p { opacity: .88; margin: 8px 0; }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  .screen { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); }
+  #menu { background: radial-gradient(ellipse at center, rgba(0,0,0,.55), rgba(0,0,0,.15)); }
+  .in { width: 100%; max-width: 720px; text-align: center; }
+
+  h1 { margin: 0 0 clamp(22px, 6vh, 54px); line-height: .95; font-weight: 800; }
+  h1 span { display: block; font-size: clamp(13px, 2.6vw, 20px); font-weight: 300; letter-spacing: .62em; margin-right: -.62em;
+    text-transform: uppercase; opacity: .85; margin-bottom: .7em; }
+  h1 b { display: inline-block; font-size: clamp(46px, 14.5vw, 132px); letter-spacing: -.035em; text-transform: uppercase;
+    background: linear-gradient(90deg, #ff5d3a, #ffd23a, #3affb0, #3ab4ff, #c63aff, #ff5d3a);
+    background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: slide 14s linear infinite; filter: drop-shadow(0 0 22px rgba(255,255,255,.28)); }
+  @keyframes slide { to { background-position: 200% 0; } }
+
+  .pick { display: flex; justify-content: center; align-items: flex-start; gap: clamp(10px, 3.5vw, 34px); }
+  .portal { width: clamp(96px, 27vw, 190px); }
+  .portal canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%;
+    box-shadow: 0 0 0 1.5px rgba(255,255,255,.55), 0 0 34px rgba(255,255,255,.16); transition: transform .25s, box-shadow .25s; }
+  .portal:hover canvas, .portal:focus-visible canvas, .portal.hot canvas { transform: scale(1.07); box-shadow: 0 0 0 2px #fff, 0 0 52px rgba(255,255,255,.45); }
+  .portal:focus-visible { outline: none; }
+  .portal.hot canvas { animation: beat 1.6s ease-in-out infinite; }
+  @keyframes beat { 50% { transform: scale(1.12); } }
+  .portal i { display: block; font-style: normal; font-size: clamp(12px, 3.1vw, 15px); margin-top: 10px; opacity: .9; min-height: 1.4em; }
+  #redo { margin-top: 2px; font-size: 13px; opacity: .7; text-decoration: underline; padding: 6px; }
+
+  .round { position: fixed; z-index: 5; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.5);
+    background: rgba(0,0,0,.45); display: grid; place-items: center; opacity: .8; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+  .round:hover, .round:focus-visible { opacity: 1; border-color: #fff; outline: none; }
+  .round svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #b-share { right: calc(64px + env(safe-area-inset-right)); }
+
+  #glyph { position: fixed; left: 50%; bottom: calc(6vh + env(safe-area-inset-bottom)); width: 64px; height: 64px; margin-left: -32px;
+    opacity: 0; transform: scale(.7); transition: opacity .6s, transform .6s; pointer-events: none; }
+  #glyph.on { opacity: .85; transform: scale(1); }
+  #glyph svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    filter: drop-shadow(0 0 6px rgba(0,0,0,.9)); }
+  #toast { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 8px 16px;
+    border-radius: 999px; background: rgba(0,0,0,.75); border: 1px solid rgba(255,255,255,.4); font-size: 14px; opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 6; }
+  #toast.on { opacity: 1; }
+  #hint { position: fixed; left: 50%; top: 62%; width: 72px; height: 72px; margin-left: -36px; opacity: 0; transition: opacity .8s; pointer-events: none; }
+  #hint.on { opacity: .8; animation: sway 1.8s ease-in-out infinite; }
+  #hint svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  @keyframes sway { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+
+  #quiz { background: radial-gradient(ellipse at center, rgba(0,0,0,.5), rgba(0,0,0,.05) 70%); }
+  #quiz .in { max-width: 560px; }
+  #q-text { font-size: clamp(26px, 6.5vw, 44px); font-weight: 700; letter-spacing: -.01em; margin: 0 0 30px; text-shadow: 0 0 18px #000; min-height: 2.4em;
+    display: grid; place-items: center; }
+  #q-range { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: 0; touch-action: none; }
+  #q-range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(255,255,255,.25), #fff); }
+  #q-range::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(255,255,255,.25), #fff); }
+  #q-range::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -14px; border-radius: 50%; background: #fff; box-shadow: 0 0 22px #fff; border: 0; }
+  #q-range::-moz-range-thumb { width: 34px; height: 34px; border-radius: 50%; background: #fff; box-shadow: 0 0 22px #fff; border: 0; }
+  #q-range:focus { outline: none; }
+  .poles { display: flex; justify-content: space-between; gap: 16px; font-size: clamp(14px, 3.6vw, 17px); opacity: .92; text-shadow: 0 0 10px #000; }
+  .poles span:last-child { text-align: right; }
+  .nav { display: flex; align-items: center; justify-content: space-between; margin-top: 34px; }
+  .nav button { width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.6); background: rgba(0,0,0,.4); display: grid; place-items: center; }
+  .nav button svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  #q-next { background: #fff; } #q-next svg { stroke: #000; }
+  #q-dots { display: flex; gap: 8px; }
+  #q-dots b { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.3); } #q-dots b.on { background: #fff; }
+  #q-done canvas { width: min(62vw, 300px); aspect-ratio: 1; display: block; margin: 0 auto 26px; }
+  .big { display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: #fff; box-shadow: 0 0 40px rgba(255,255,255,.6); }
+  .big svg { width: 34px; height: 34px; fill: #000; }
+
+  #notes { position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,.9); overflow: auto; cursor: auto; -webkit-user-select: text; user-select: text;
+    padding: calc(22px + env(safe-area-inset-top)) 22px calc(40px + env(safe-area-inset-bottom)); }
+  #notes .in { max-width: 760px; margin: 0 auto; text-align: left; }
+  #notes h2 { font-weight: 800; font-size: 30px; letter-spacing: -.01em; margin: 0 56px 6px 0; }
+  #notes h3 { font-weight: 700; margin: 30px 0 6px; }
+  #notes p, #notes li { opacity: .88; margin: 8px 0; }
+  #notes a { color: #9fd8ff; }
+  #notes ol { padding-left: 22px; font-size: 14.5px; }
   table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid rgba(255,255,255,.16); }
   th { font-weight: 500; opacity: .7; font-size: 13px; }
   td:last-child { opacity: .8; }
   th:nth-child(1) { width: 30%; } th:nth-child(2) { width: 45%; }
-  #n-close { position: sticky; top: 0; float: right; padding: 7px 14px; border-radius: 999px;
-    border: 1px solid rgba(255,255,255,.5); background: #000; }
-  @media (max-width: 520px) {
-    .pick { grid-template-columns: 1fr; }
-    #hud { width: 110px; height: 110px; }
-  }
+  sup a { text-decoration: none; padding: 0 1px; }
 </style>
 </head>
 <body>
+<canvas id="bg"></canvas>
 <canvas id="field"></canvas>
 <canvas id="hud" hidden></canvas>
-<div id="caption" aria-live="polite"></div>
+<div id="glyph" aria-hidden="true"></div>
+<div id="hint" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="15" y="6" width="18" height="36" rx="4"/><path d="M4 18l-2 6 2 6M44 18l2 6-2 6"/></svg></div>
+<div id="toast" role="status"></div>
 
-<div id="bar" hidden>
-  <button id="b-swap" title="Space">Swap chemistry</button>
-  <button id="b-notes" title="N">Notes</button>
-  <button id="b-cap" title="C" aria-pressed="true">Captions</button>
-  <button id="b-snd" title="M" aria-pressed="true">Sound</button>
-  <button id="b-menu" title="Esc">Menu</button>
+<button class="round" id="b-share" hidden aria-label="Share this chemistry"><svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+<button class="round" id="b-quit" hidden aria-label="Quit and start over"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<button class="round" id="b-info" aria-label="What this is based on"><svg viewBox="0 0 24 24"><path d="M12 11v6"/><circle cx="12" cy="7" r=".6"/></svg></button>
+
+<div id="menu" class="screen">
+  <div class="in">
+    <h1><span>It&#39;s just</span><b>Chemistry</b></h1>
+    <div class="pick">
+      <button class="portal" id="go-t" aria-label="Testosterone"><canvas width="380" height="380"></canvas><i></i></button>
+      <button class="portal" id="go-e" aria-label="Oestradiol and progesterone"><canvas width="380" height="380"></canvas><i></i></button>
+      <div class="portal" id="x-wrap">
+        <button class="portal" id="go-x" style="width:100%" aria-label="Find your chemistry"><canvas width="380" height="380"></canvas><i id="x-label">Find your chemistry</i></button>
+        <button id="redo" hidden>again</button>
+      </div>
+    </div>
+  </div>
 </div>
 
-<div id="menu">
+<div id="quiz" class="screen" hidden>
   <div class="in">
-    <h1>IT&#39;S JUST CHEMISTRY</h1>
-    <p class="sub">One field. Two chemistries. Swap glands any time.</p>
-    <div class="pick">
-      <button id="go-t"><b>Testosterone</b><span>a steady level, a daily wave, a drive that builds by itself</span></button>
-      <button id="go-e"><b>Oestradiol + progesterone</b><span>one full cycle in two minutes: four different fields</span></button>
+    <div id="q-ask">
+      <p id="q-text"></p>
+      <input id="q-range" type="range" min="0" max="15" step="1" value="8" aria-labelledby="q-text">
+      <div class="poles"><span id="q-lo"></span><span id="q-hi"></span></div>
+      <div class="nav">
+        <button id="q-back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div id="q-dots"></div>
+        <button id="q-next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
     </div>
-    <p class="how">Move the pointer or your finger. Gather the lights. Mind the dark shapes.<br>
-      <kbd>Space</kbd> or the Swap button changes the chemistry while the field stays the same. Headphones help a lot.</p>
-    <button class="link" id="m-notes">What is being simulated, and how sure is it?</button>
+    <div id="q-done" hidden>
+      <canvas width="600" height="600"></canvas>
+      <button class="big" id="q-play" aria-label="Play your chemistry"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    </div>
   </div>
 </div>
 
 <div id="notes" hidden>
+  <button class="round" id="n-close" style="z-index:9" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div class="in">
-    <button id="n-close">Close</button>
     <h2>What you are feeling</h2>
-    <p>The field never changes: the same lights, the same hazards, the same body. Only the chemistry that reads the field changes. Each effect below is tied to something measured. The pictures and sounds are an interpretation, not a measurement.</p>
+    <p>You fly through one field: lights to gather, dark shapes to avoid, and now and then one thing that pulls. The field is the same every time. Only the chemistry reading it changes. Each effect is tied to a finding below. The pictures and sounds are an interpretation, not a measurement.</p>
 
     <h3>Testosterone</h3>
     <table>
       <tr><th>In the game</th><th>What it stands for</th><th>Evidence</th></tr>
-      <tr><td>A slow wave on the dial</td><td>The level is steady from day to day, highest in the morning, lowest in the evening.</td><td>strong</td></tr>
-      <tr><td>The disc that fills, the rising pulse, then the lure</td><td>A drive that builds without a trigger and grabs attention until it is answered.</td><td>strong for the hormone and drive; the picture is mine</td></tr>
-      <tr><td>The edges go dark, one colour, one pitch</td><td>Stronger reward signal in the striatum: the wanted thing gets the light, the rest loses it.</td><td>moderate</td></tr>
-      <tr><td>The tether drags your body</td><td>Approach motivation: moving toward the goal is the default, holding back takes effort.</td><td>moderate</td></tr>
-      <tr><td>Hazards are dim and muffled</td><td>Lower fear response and weaker coupling between amygdala and prefrontal cortex.</td><td>moderate, single dose studies</td></tr>
-      <tr><td>Each hit raises speed and brightness; a miss flattens the field</td><td>The level rises after a win and falls after a loss.</td><td>strong in animals, mixed in humans</td></tr>
-      <tr><td>The short, wide quiet after a hit</td><td>Reward delivered: dopamine drops back and attention opens for a moment.</td><td>interpretation</td></tr>
+      <tr><td>A slow wave on the dial</td><td>The level is highest in the morning and lower in the evening.<sup><a href="#s1">1</a></sup></td><td>strong</td></tr>
+      <tr><td>The arc that closes round you, the rising pulse, then the lure</td><td>A drive that builds without a trigger and holds attention until it is answered.</td><td>the picture is mine</td></tr>
+      <tr><td>The tunnel goes dark except for the way ahead; one colour, one pitch</td><td>A stronger response to reward cues in the ventral striatum.<sup><a href="#s2">2</a>,<a href="#s3">3</a></sup></td><td>moderate, small studies</td></tr>
+      <tr><td>The tether drags you</td><td>Approach is the default; holding back takes effort.<sup><a href="#s2">2</a></sup></td><td>moderate</td></tr>
+      <tr><td>Hazards are dim until they are close</td><td>A single dose lowers the startle response to threat and loosens the link between amygdala and orbitofrontal cortex.<sup><a href="#s4">4</a>,<a href="#s5">5</a></sup></td><td>moderate, single dose studies</td></tr>
+      <tr><td>Each hit raises speed and brightness; a miss flattens the field</td><td>After a contest, winners rise more than losers.<sup><a href="#s6">6</a>,<a href="#s7">7</a></sup></td><td>strong in animals, small and mixed in humans</td></tr>
+      <tr><td>The short, wide quiet after a hit</td><td>Reward delivered: attention opens for a moment.</td><td>interpretation</td></tr>
     </table>
 
     <h3>Oestradiol and progesterone</h3>
     <table>
       <tr><th>In the game</th><th>What it stands for</th><th>Evidence</th></tr>
-      <tr><td>The dial with two curves</td><td>A cycle of about 28 days. Oestradiol peaks before ovulation, progesterone after it, then both fall.</td><td>strong</td></tr>
-      <tr><td>Threads grow between lights; one touch sets off its neighbours</td><td>Oestradiol grows new synaptic spines in the hippocampus and prefrontal cortex.</td><td>strong in rodents, indirect in humans</td></tr>
-      <tr><td>Full colour, more harmonics, wide stereo, light movement</td><td>Oestradiol raises dopamine and serotonin signalling and sharpens the senses.</td><td>moderate</td></tr>
-      <tr><td>A mild lure near the peak</td><td>Drive rises around ovulation.</td><td>modest</td></tr>
-      <tr><td>Amber, smeared, slower, a heartbeat, a closed filter</td><td>Progesterone is turned into allopregnanolone, which acts on the same receptor as a sedative. Body temperature rises by about 0.3 to 0.5 °C.</td><td>strong</td></tr>
-      <tr><td>The shake, the crackle, hazards that swell and sting on a near miss</td><td>Fast withdrawal of that calming signal. The alarm system is briefly unpadded.</td><td>moderate; varies a lot between people</td></tr>
-      <tr><td>The sparse, quiet field at the start</td><td>Both hormones at their lowest.</td><td>strong for the levels</td></tr>
+      <tr><td>The dial with two curves</td><td>A cycle of about 28 days. Oestradiol peaks before ovulation, progesterone after it, then both fall.<sup><a href="#s8">8</a>,<a href="#s9">9</a></sup></td><td>strong</td></tr>
+      <tr><td>Threads grow between lights; one touch sets off its neighbours</td><td>Synapse density in the hippocampus rises and falls with oestradiol.<sup><a href="#s10">10</a></sup></td><td>rats only</td></tr>
+      <tr><td>Full colour, more harmonics, wide stereo, light movement</td><td>Oestradiol quickly raises dopamine release in the striatum.<sup><a href="#s11">11</a>,<a href="#s12">12</a></sup></td><td>rats only</td></tr>
+      <tr><td>A mild lure near the peak</td><td>Desire peaks mid cycle and falls with progesterone.<sup><a href="#s13">13</a>,<a href="#s14">14</a></sup></td><td>moderate</td></tr>
+      <tr><td>Amber, smeared, slower, a heartbeat, a closed filter</td><td>Progesterone becomes allopregnanolone, which acts on the GABA-A receptor as a sedative does. Core temperature is 0.3 to 0.7 °C higher.<sup><a href="#s15">15</a>,<a href="#s16">16</a>,<a href="#s17">17</a></sup></td><td>strong</td></tr>
+      <tr><td>The shake, the crackle, hazards that swell and sting on a near miss</td><td>That calming signal is withdrawn fast. How hard this lands depends on the person: it is a matter of sensitivity, not of level.<sup><a href="#s18">18</a>,<a href="#s19">19</a>,<a href="#s20">20</a></sup></td><td>mechanism in rats; mixed in humans</td></tr>
+      <tr><td>The sparse, quiet field at the start</td><td>Both hormones at their lowest.<sup><a href="#s8">8</a></sup></td><td>strong for the levels</td></tr>
     </table>
 
+    <h3>Your own chemistry</h3>
+    <p>The eight sliders are a toy, not a test. They set how the same field is read: how fast the pull builds, how easily it jumps, how wide the view is, how much one light sets off the next, how loud a hazard is, how much colour comes in, how far a slow tide swings it all, and how hard a miss lands. There are no good or bad ends. The shape you get is a picture of your answers, nothing more.</p>
+
     <h3>Limits</h3>
-    <p>Hormones shift averages. Two brains on the same chemistry differ more than the two averages do. Every brain runs on both sets of hormones: testosterone is converted to oestradiol inside the brain, and ovaries make testosterone too. The cycle here is the textbook one; many bodies do not follow it, and after the cycle ends the field settles near the low state.</p>
-    <p>The evidence grades are a summary written from memory of the research, not a list of citations. Treat them as a starting point for reading, not as proof.</p>
+    <p>Hormones shift averages, and people overlap far more than they differ.<sup><a href="#s24">24</a>,<a href="#s25">25</a>,<a href="#s26">26</a></sup> Every brain runs on both sets of hormones: testosterone is turned into oestradiol inside the brain.<sup><a href="#s21">21</a>,<a href="#s22">22</a></sup> The cycle here is the textbook one; many bodies do not follow it.</p>
+    <p>Much of what is known comes from rats or from small studies of a single dose. The grades above say so where it applies.</p>
+
+    <h3>Sources</h3>
+    <ol>
+      <li id="s1">Brambilla and others (2009). <a target="_blank" rel="noopener" href="https://doi.org/10.1210/jc.2008-1902">The effect of diurnal variation on clinical measurement of serum testosterone.</a> J Clin Endocrinol Metab.</li>
+      <li id="s2">Hermans and others (2010). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.neuroimage.2010.04.019">Effects of exogenous testosterone on the ventral striatal BOLD response during reward anticipation.</a> NeuroImage.</li>
+      <li id="s3">Op de Macks and others (2011). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.dcn.2011.06.003">Testosterone levels correspond with increased ventral striatum activation in response to monetary rewards in adolescents.</a> Dev Cogn Neurosci.</li>
+      <li id="s4">Hermans and others (2006). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.biopsych.2005.11.015">A single administration of testosterone reduces fear-potentiated startle in humans.</a> Biol Psychiatry.</li>
+      <li id="s5">van Wingen and others (2010). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.psyneuen.2009.09.007">Testosterone reduces amygdala-orbitofrontal cortex coupling.</a> Psychoneuroendocrinology.</li>
+      <li id="s6">Geniole and others (2017). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.yhbeh.2016.10.002">Effects of competition outcome on testosterone concentrations in humans: an updated meta-analysis.</a> Horm Behav.</li>
+      <li id="s7">Oyegbile and Marler (2005). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.yhbeh.2005.04.007">Winning fights elevates testosterone levels in California mice and enhances future ability to win fights.</a> Horm Behav.</li>
+      <li id="s8">Reed and Carr (2018). <a target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/25905282/">The Normal Menstrual Cycle and the Control of Ovulation.</a> Endotext.</li>
+      <li id="s9">Stricker and others (2006). <a target="_blank" rel="noopener" href="https://doi.org/10.1515/CCLM.2006.160">Detailed reference values for LH, FSH, estradiol and progesterone during the menstrual cycle.</a> Clin Chem Lab Med.</li>
+      <li id="s10">Woolley and McEwen (1992). <a target="_blank" rel="noopener" href="https://doi.org/10.1523/JNEUROSCI.12-07-02549.1992">Estradiol mediates fluctuation in hippocampal synapse density during the estrous cycle in the adult rat.</a> J Neurosci.</li>
+      <li id="s11">Becker (1999). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/S0091-3057(99)00168-9">Gender differences in dopaminergic function in striatum and nucleus accumbens.</a> Pharmacol Biochem Behav.</li>
+      <li id="s12">Yoest, Quigley and Becker (2018). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.yhbeh.2018.04.002">Rapid effects of ovarian hormones in dorsal striatum and nucleus accumbens.</a> Horm Behav.</li>
+      <li id="s13">Roney and Simmons (2013). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.yhbeh.2013.02.013">Hormonal predictors of sexual motivation in natural menstrual cycles.</a> Horm Behav.</li>
+      <li id="s14">Jones and others (2018). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.psyneuen.2017.12.015">General sexual desire, but not desire for uncommitted sexual relationships, tracks changes in women's hormonal status.</a> Psychoneuroendocrinology.</li>
+      <li id="s15">Majewska and others (1986). <a target="_blank" rel="noopener" href="https://doi.org/10.1126/science.2422758">Steroid hormone metabolites are barbiturate-like modulators of the GABA receptor.</a> Science.</li>
+      <li id="s16">Reddy (2010). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/B978-0-444-53630-3.00008-7">Neurosteroids: endogenous role in the human brain and therapeutic potentials.</a> Prog Brain Res.</li>
+      <li id="s17">Baker, Siboza and Fuller (2020). <a target="_blank" rel="noopener" href="https://doi.org/10.1080/23328940.2020.1735927">Temperature regulation in women: effects of the menstrual cycle.</a> Temperature.</li>
+      <li id="s18">Smith and others (1998). <a target="_blank" rel="noopener" href="https://doi.org/10.1038/31948">GABA(A) receptor alpha4 subunit suppression prevents withdrawal properties of an endogenous steroid.</a> Nature.</li>
+      <li id="s19">Hantsoo and Epperson (2020). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.ynstr.2020.100213">Allopregnanolone in premenstrual dysphoric disorder.</a> Neurobiol Stress.</li>
+      <li id="s20">Bixo, Stiernman and Bäckström (2026). <a target="_blank" rel="noopener" href="https://doi.org/10.1192/bjp.2025.103">Neurosteroids and premenstrual dysphoric disorder.</a> Br J Psychiatry.</li>
+      <li id="s21">Roselli, Liu and Hurn (2009). <a target="_blank" rel="noopener" href="https://doi.org/10.1055/s-0029-1216274">Brain aromatization: classic roles and new perspectives.</a> Semin Reprod Med.</li>
+      <li id="s22">Azcoitia, Yague and Garcia-Segura (2011). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.neuroscience.2011.02.012">Estradiol synthesis within the human brain.</a> Neuroscience.</li>
+      <li id="s23">Paul and Purdy (1992). <a target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/1347506/">Neuroactive steroids.</a> FASEB J.</li>
+      <li id="s24">Hyde (2005). <a target="_blank" rel="noopener" href="https://doi.org/10.1037/0003-066X.60.6.581">The gender similarities hypothesis.</a> Am Psychol.</li>
+      <li id="s25">Joel and others (2015). <a target="_blank" rel="noopener" href="https://doi.org/10.1073/pnas.1509654112">Sex beyond the genitalia: the human brain mosaic.</a> PNAS. Contested in published replies.</li>
+      <li id="s26">Eliot and others (2021). <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.neubiorev.2021.02.026">Dump the "dimorphism".</a> Neurosci Biobehav Rev. Also contested.</li>
+    </ol>
   </div>
 </div>
 <script>/*__JS__*/</script>
