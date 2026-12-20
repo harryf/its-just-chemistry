@@ -13,7 +13,7 @@ You fly through one field: lights come out of the depth to be gathered, dark sha
 
 In the game there are two buttons, quit and share, and no captions: small signs show what just happened. Space swaps the chemistry on a keyboard.
 
-On a phone, tilt it to steer, or drag anywhere on the screen: the body moves by as much as your finger does, so your hand need not cover it.
+Inside another app (a link opened from Instagram and the like) tilt is off, since those built-in browsers give jumpy readings; the start screen offers "Open in browser" there. On a phone, tilt it to steer, or drag anywhere on the screen: the body moves by as much as your finger does, so your hand need not cover it.
 
 Wear headphones. The sound carries half of it.
 

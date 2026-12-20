@@ -93,16 +93,19 @@ function sign(key: string, every = 45) {
   clearTimeout(glyphTimer);
   glyphTimer = window.setTimeout(() => glyph.classList.remove("on"), 2600);
 }
-function tell(text: string) {
+function tell(text: string, ms = 2200) {
   toast.textContent = text;
   toast.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toast.classList.remove("on"), 2200);
+  toastTimer = window.setTimeout(() => toast.classList.remove("on"), ms);
 }
 
 // --- Steering by tilt -------------------------------------------------------
 const RANGE = 17; // degrees from rest to the edge of the field
-const tilt = { asked: false, live: false, x0: 0, y0: 0, set: false };
+const tilt = { asked: false, live: false, x0: 0, y0: 0, set: false, sx: 0, sy: 0 };
+// Browsers built into other apps (a link opened from a feed or a chat) hand out jumpy tilt readings,
+// so there the finger steers and a note on the start screen offers the way out to the real browser.
+const inApp = q.has("inapp") || /Instagram|FBAN|FBAV|FB_IAB|Threads|Line\/|musical_ly|Bytedance|Snapchat|LinkedInApp|Pinterest|Twitter/i.test(navigator.userAgent);
 let touching = false;
 function onTilt(e: DeviceOrientationEvent) {
   if (e.beta == null || e.gamma == null) return;
@@ -112,6 +115,10 @@ function onTilt(e: DeviceOrientationEvent) {
   else if (ang === 270 || ang === -90) { dx = -e.beta; dy = e.gamma; }
   else if (ang === 180) { dx = -e.gamma; dy = -e.beta; }
   if (!playing) { tilt.set = false; return; }
+  // Raw readings shake. Each one moves the steady value a quarter of the way.
+  if (!tilt.set) { tilt.sx = dx; tilt.sy = dy; }
+  tilt.sx += (dx - tilt.sx) * 0.25; tilt.sy += (dy - tilt.sy) * 0.25;
+  dx = tilt.sx; dy = tilt.sy;
   const hw = sim.w / 2;
   // While a finger steers, or at the first reading, rest is wherever the phone is now.
   if (!tilt.set || touching) {
@@ -130,7 +137,7 @@ function onTilt(e: DeviceOrientationEvent) {
   ty = 0.5 + ny * 0.5;
 }
 function askTilt() {
-  if (tilt.asked || !("DeviceOrientationEvent" in window)) return;
+  if (inApp || tilt.asked || !("DeviceOrientationEvent" in window)) return;
   tilt.asked = true;
   const D = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
   if (typeof D.requestPermission === "function") {
@@ -559,6 +566,24 @@ bShare.onclick = () => void share();
 bQuit.onclick = () => (duet ? watched() : toMenu());
 bInfo.onclick = () => (notes.hidden = false);
 $("n-close").onclick = () => (notes.hidden = true);
+
+// Out of an app's built-in browser: Android takes an intent link, iPhone a Safari link. If neither moves us, the link is copied.
+if (inApp) {
+  const out = $("out");
+  out.hidden = false;
+  $("out-go").onclick = () => {
+    const url = location.href.replace(/([?&])inapp=[^&]*&?/, "$1").replace(/[?&]$/, "");
+    const bare = url.replace(/^https?:\/\//, "");
+    if (/Android/i.test(navigator.userAgent)) location.href = "intent://" + bare + "#Intent;scheme=https;action=android.intent.action.VIEW;end";
+    else if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) location.href = "x-safari-https://" + bare;
+    // Still here a moment later: hand over the link and say where the door is.
+    setTimeout(() => {
+      if (document.hidden) return;
+      const said = "Tap \u22ef at the top, then \u201cOpen in browser\u201d";
+      navigator.clipboard?.writeText(url).then(() => tell("Link copied. " + said, 6000), () => tell(said, 6000)) ?? tell(said, 6000);
+    }, 900);
+  };
+}
 
 view.resize();
 refreshDoor();

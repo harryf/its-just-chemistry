@@ -54,6 +54,8 @@
   .round svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #b-sound { right: auto; left: calc(10px + env(safe-area-inset-left)); animation: beat 1.6s ease-in-out infinite; opacity: 1; border-color: #fff; }
   #claim { margin: clamp(22px, 5vh, 44px) auto 0; max-width: 30em; font-size: clamp(15px, 3.9vw, 19px); font-weight: 300; opacity: .92; text-shadow: 0 0 14px #000; }
+  #out { margin: 18px auto 0; font-size: 14px; opacity: .95; text-shadow: 0 0 12px #000; }
+  #out button { display: block; margin: 8px auto 0; font-size: 15px; padding: 9px 18px; }
   #claim b { display: block; margin-top: .15em; font-size: clamp(20px, 5.6vw, 30px); font-weight: 800; letter-spacing: -.01em; }
   #b-share { right: calc(64px + env(safe-area-inset-right)); }
   #b-tune { right: calc(118px + env(safe-area-inset-right)); }
@@ -201,6 +203,7 @@
     </div>
     <div id="others" hidden aria-label="Other brains"></div>
     <p id="claim">Feel another brain from the inside.<b>Find out how yours works.</b></p>
+    <p id="out" hidden>Tilt to steer works in your own browser.<button class="pill" id="out-go">Open in browser</button></p>
   </div>
 </div>
 
